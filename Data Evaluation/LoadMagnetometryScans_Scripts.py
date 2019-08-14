@@ -125,8 +125,8 @@ NVcharTheta = 54.7356*degree
 
 
 ##############################
- # Specify where the data is #
- #############################
+# Specify where the data is #
+#############################
 #folderpath = r'P:\spin\Stefan Ernst\temp'
 folderpath = r'P:\spin\Stefan Ernst\QS3_LowTNV_backup'
 #foldername = '2019-06-13_18-09-54_odmr.seq'
@@ -155,13 +155,13 @@ with open(folderpath+'\\'+foldername+'\\'+filenameXY, 'r') as read_file:
 center = paramdict['rect']['center']
 size = paramdict['rect']['size']
 pixel = scalarData['odmr:resonanceFrequency0'].shape
-grid_x, grid_y = np.meshgrid(
+grid_x_full, grid_y_full = np.meshgrid(
         np.linspace(center[1]-size[1]/2, center[1]+size[1]/2, num=pixel[1]),
         np.linspace(center[0]-size[0]/2, center[0]+size[0]/2, num=pixel[0])
         )
 conversionVolt2Meter = 30/4
-grid_x *= conversionVolt2Meter
-grid_y *= conversionVolt2Meter
+grid_x_full *= conversionVolt2Meter
+grid_y_full *= conversionVolt2Meter
 
 
 #######################
@@ -180,18 +180,31 @@ scaleFactorXY   = 1e-6
 prefixXY        = 'u'
 #plotrangeXY    = 
 
-# shift lines to compensate open loop errors (set to 0 if no shifting):
+# maybe: clean data from nan: https://stackoverflow.com/questions/37754948/how-to-get-the-indices-list-of-all-nan-value-in-numpy-array
+# -> or do we even need to do that? I think with the line/column structure this is not possible. The fit routine below for lines/columns takes the nans out anyway.
+
+grid_z = data
+grid_x = grid_x_full
+grid_y = grid_y_full
+# or shift lines to compensate open loop errors (code works):
 #next two lines are for testing:
-#data = np.array([[(i*j if i-20<j*2 else i*j*2) for i in range(120)] for j in range(20)])
-#shifts = np.array([-3*i-5 for i in range(data.shape[0])])
-shifts = np.array([0*i for i in range(data.shape[0])]) # positive shift values shift the line up, negative shift it down.
-minshift = shifts.min()
-maxshift = shifts.max()
-grid_z = np.zeros((data.shape[0], data.shape[1]-(abs(-minshift+maxshift))-1))
-for lineNbr in range(grid_z.shape[0]):
-    grid_z[lineNbr] = data[lineNbr, -shifts[lineNbr]+maxshift:-(shifts[lineNbr]-minshift)-1]
-    # todo: also manipulate the xy data and all the other data sets (at least the fit errors)?
-# todo: clean the data from nan. https://stackoverflow.com/questions/37754948/how-to-get-the-indices-list-of-all-nan-value-in-numpy-array
+    #data = np.array([[(i*j if i-20<j*2 else i*j*2) for i in range(120)] for j in range(20)])
+    #shifts = np.array([-3*i-5 for i in range(data.shape[0])])
+# shifts = np.array([0*i for i in range(data.shape[0])]) # positive shift values shift the line up, negative shift it down.
+## for 2019-06-20_17-43-15_odmr.seq:
+#manualshifts = [0, 7, -1, 6, -2, 6, -5]
+#shifts = np.array(manualshifts+[0 for i in range(data.shape[0]-len(manualshifts))])  # fill up all non-specified lines
+#
+#minshift = shifts.min()
+#maxshift = shifts.max()
+#grid_z = np.zeros((data.shape[0], data.shape[1]-(abs(-minshift+maxshift))-1))  # trim the arrays to the valide size
+#grid_x = np.zeros((data.shape[0], data.shape[1]-(abs(-minshift+maxshift))-1))
+#grid_y = np.zeros((data.shape[0], data.shape[1]-(abs(-minshift+maxshift))-1))
+#for lineNbr in range(grid_z.shape[0]):
+#    grid_z[lineNbr] = data[lineNbr, -shifts[lineNbr]+maxshift:-(shifts[lineNbr]-minshift)-1]
+#    grid_x[lineNbr] = grid_x_full[0, -shifts[0]+maxshift:-(shifts[0]-minshift)-1]  # create fake xy coordinates from first line and column
+#    grid_y[lineNbr] = grid_y_full[lineNbr, -shifts[lineNbr]+maxshift:-(shifts[lineNbr]-minshift)-1]
+#    # todo: also manipulate all the other data sets (at least the fit errors)?
 
 # plot image:
 fig = plt.figure()
@@ -214,13 +227,13 @@ cp = ax.pcolormesh(
 cbar = fig.colorbar(cp)
 cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 # save the image:
-fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 
 # make linecut:
 name = name+'_linecut'
 grid_z = data
 grid_z_err = err
-lineNbr = 7 # 4
+lineNbr = 1 # 4
 linecut = grid_z[lineNbr]
 linecut_err = grid_z_err[lineNbr]
 linecutX = grid_x[lineNbr]
@@ -281,14 +294,15 @@ paramsBounds = (paramsLowBound, paramsUpBound)
 
 linecutBfield = (linecut-zerosplitting)/conv
 linecutBfield_err = (linecut_err)/conv
-# todo: before fitting, convert to units that are on the order of 1, so nm or um and mT ect. -> use normalize by the estimate, afterwards multiply again. Then p0=default=1. See # todo in curvefit.
+valid = np.logical_not(np.isnan(linecutX) | np.isnan(linecutBfield) | np.isnan(linecutBfield_err)) # find valid data points i.e. no nans
+# maybe: before fitting, convert to units that are on the order of 1, so nm or um and mT ect. -> use normalize by the estimate, afterwards multiply again. Then p0=default=1. See # todo in curvefit.
 # -> maybe this also fixes the problem that bounds on d (very small!) are handled well and sigma which does not work!
 fitparams, fiterrs = curvefit(BNV,
-                              linecutX,
-                              linecutBfield,
+                              linecutX[valid],
+                              linecutBfield[valid],
                               paramsEstim,
                               paramsFitFlags,
-#                              sigma=linecutBfield_err,
+#                              sigma=linecutBfield_err[valid],
                               bounds=paramsBounds
                               )
 # todo: statistics and histogram linewise as in paper and in Matlab
@@ -321,7 +335,7 @@ axes.set_ylabel('{}{}'.format(prefixZ, unitZ))
 #axes.set_ylim(plotrangeZ[0]/scaleFactorZ, plotrangeZ[1]/scaleFactorZ)
 axes.grid(True)
 # save the image:
-fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 #del fig
 #plt.clf()
 
@@ -445,7 +459,7 @@ axes.set_ylabel('{}{}'.format(prefixZ, unitZ))
 axes.set_ylim(plotrangeZ[0], plotrangeZ[1])
 axes.grid(True)
 # save the image:
-fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 #del fig
 #plt.clf()
 
@@ -484,7 +498,7 @@ cp = ax.pcolormesh(
 cbar = fig.colorbar(cp)
 cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 # save the image:
-fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 
 # plot linecut:
 name = name+'_linecut'
@@ -507,7 +521,7 @@ axes.set_ylabel('{}{}'.format(prefixZ, unitZ))
 #axes.set_ylim(plotrangeZ[0], plotrangeZ[1])
 axes.grid(True)
 # save the image:
-fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 #del fig
 #plt.clf()
 

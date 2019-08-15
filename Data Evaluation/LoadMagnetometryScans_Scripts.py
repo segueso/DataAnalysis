@@ -140,13 +140,8 @@ NVcharTheta = 54.7356*degree
 ##############################
 # Specify where the data is #
 #############################
-#folderpath = r'P:\spin\Stefan Ernst\temp'
 folderpath = r'P:\spin\Stefan Ernst\QS3_LowTNV_backup'
-#foldername = '2019-06-13_18-09-54_odmr.seq'
-#foldername = '2019-06-13_20-01-29_odmr.seq'
-#foldername = '2019-06-14_14-25-24_odmr.seq'
-#foldername = '2019-06-14_18-06-52_odmr.seq'
-foldername = '2019-06-20_17-43-15_odmr.seq'
+foldername = '2019-08-09_14-36-58_odmr.seq'
 filenameZ = 'scalarData.h5' # z data
 filenameXY = 'imageMeta.json' # xy data
 
@@ -240,15 +235,14 @@ cp = ax.pcolormesh(
 cbar = fig.colorbar(cp)
 cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 # save the image:
-#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 
-# save the fit results:
+# save the fit results of following linecuts:
 d_fitPerLine = np.array([np.NaN for i in range(data.shape[0])])
 d_fiterrPerLine = np.array([np.NaN for i in range(data.shape[0])])
 
 # make linecut(s):
-lineList = [5]  # list of any ints from range(0, data.shape[0])
-lineNbr = 0
+lineList = [0]  # list of any ints from range(0, data.shape[0])
 for lineNbr in lineList:
     grid_z = data
     grid_z_err = err
@@ -259,9 +253,9 @@ for lineNbr in lineList:
     
     # or sum up lines to get average linecut:
     #lineAvRange = [0, data.shape[0]]
-    #linecut = np.mean(data[lineAvRange[0]:lineAvRange[1],:], axis=0)
-    #linecut_err = np.mean(data[lineAvRange[0]:lineAvRange[1],:], axis=0) # this is not physical but for now an estimate; to do it properly, add up all raw odmr spectra and only fit in the end once.
-    #linecutX = grid_x[lineNbr]
+    #linecut = np.mean(grid_z[lineAvRange[0]:lineAvRange[1],:], axis=0)
+    #linecut_err = np.mean(grid_z_err[lineAvRange[0]:lineAvRange[1],:], axis=0) # this is not physical but for now an estimate; to do it properly, add up all raw odmr spectra and only fit in the end once.
+    #linecutX = grid_x[0]
     
     # fit to linecut:
     unitZ           = 'T'
@@ -272,13 +266,13 @@ for lineNbr in lineList:
     zerosplitting = 2.87e9 # Hz
     # todo: we need this above NV specific? Obtain from magnetic field alignment.
     # fit parameter estimates:
-    x01_est     = 15e-6
-    x02_est     = 17e-6
+    x01_est     = 12.3e-6
+    x02_est     = 14e-6
     d_est       = 55e-9
-    I_est       = 1300e-6
-    B0_est      = 1.45e-3
-    theta_est   = NVcharTheta
-    phi_est     = 90*degree
+    I_est       = 1300e-6             # 1300e-6
+    B0_est      = 1.45e-3             # 1.45e-3
+    theta_est   = 180*degree-NVcharTheta        # is either NVcharTheta or 180*degree-NVcharTheta
+    phi_est     = 0*degree           # is either 90*degreee or 0*degreee (since Jan mounts them so)
     paramsEstim = np.array([x01_est, x02_est, d_est, I_est, B0_est, theta_est, phi_est])
     paramsFitFlags = [
             True, # x01
@@ -298,7 +292,7 @@ for lineNbr in lineList:
             -np.inf, # I
             -np.inf, # B0
             0, # theta
-            0, # phi
+            -10*degree, # phi
             ])
     paramsUpBound = np.array([
             np.inf, # x01
@@ -307,7 +301,7 @@ for lineNbr in lineList:
             np.inf, # I
             np.inf, # B0
             np.pi, # theta
-            2*np.pi, # phi
+            100*degree, # phi
             ])
     paramsBounds = (paramsLowBound, paramsUpBound)
     
@@ -326,6 +320,9 @@ for lineNbr in lineList:
                                   )
     d_fitPerLine[lineNbr] = fitparams[paramsNames.index('d')]
     d_fiterrPerLine[lineNbr] = fiterrs[paramsNames.index('d')]
+    # to investigate the angles in degrees:
+    for param in ['theta', 'phi']:
+        print('{}={:.1f}+/-{:.1f}{}'.format(param, fitparams[paramsNames.index(param)]/degree, fiterrs[paramsNames.index(param)]/degree, u'\u00b0'))
     
     # plot linecut:
     fig = plt.figure()
@@ -345,7 +342,10 @@ for lineNbr in lineList:
             BNV(denseXarray, *fitparams)/scaleFactorZ,
             linestyle='-',
             color='gray',
-            label='Fit:\n{}'.format(''.join(['{}: {:.1e}+/-{:.1e}\n'.format(paramsNames[i], fitparams[i], fiterrs[i]) for i in range(len(fitparams))]))
+            label='Fit:\n{}'.format(''.join(['{}: {:.1e}+/-{:.1e} {}\n'.format(
+                    paramsNames[i], fitparams[i], fiterrs[i],
+                    'fix' if not paramsFitFlags[i] else ''
+                    ) for i in range(len(fitparams))]))
             )
     axes.legend()
     axes.set_title('{}, {}'.format(nameline, foldername))

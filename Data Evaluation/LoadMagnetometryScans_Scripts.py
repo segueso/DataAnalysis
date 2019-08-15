@@ -271,8 +271,8 @@ for lineNbr in lineList:
     d_est       = 55e-9
     I_est       = 1300e-6             # 1300e-6
     B0_est      = 1.45e-3             # 1.45e-3
-    theta_est   = 180*degree-NVcharTheta        # is either NVcharTheta or 180*degree-NVcharTheta
-    phi_est     = 0*degree           # is either 90*degreee or 0*degreee (since Jan mounts them so)
+    theta_est   = NVcharTheta        # is always this
+    phi_est     = 0*degree           # is either 0*degreee or 90*degreee or 180*degreee or 270*degreee (since Jan mounts them so, see OneNote notes)
     paramsEstim = np.array([x01_est, x02_est, d_est, I_est, B0_est, theta_est, phi_est])
     paramsFitFlags = [
             True, # x01

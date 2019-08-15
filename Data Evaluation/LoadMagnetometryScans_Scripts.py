@@ -18,6 +18,19 @@ def ensure_dir(file_path):
         os.makedirs(directory)
     return file_path
 
+def weighted_avg_and_std(values, errors):
+    """
+    Return the weighted average and standard error of the
+    weighted mean (with variance weights) based on errors
+    of the values. Assuming Gaussian distributions.
+    values, errors -- Numpy ndarrays with the same shape.
+    NaN values are ignored.
+    See https://en.wikipedia.org/wiki/Weighted_arithmetic_mean
+    """
+    valid = np.logical_not(np.isnan(values) | np.isnan(errors))
+    average = np.average(values[valid], weights=1/errors[valid]**2)
+    stderr = np.sqrt(1/np.sum(1/errors[valid]**2))
+    return (average, stderr)
 
 ########################################################
 # Curve fitting routine that supports fixed parameters #
@@ -229,115 +242,164 @@ cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 # save the image:
 #fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 
-# make linecut:
-name = name+'_linecut'
-grid_z = data
-grid_z_err = err
-lineNbr = 1 # 4
-linecut = grid_z[lineNbr]
-linecut_err = grid_z_err[lineNbr]
-linecutX = grid_x[lineNbr]
+# save the fit results:
+d_fitPerLine = np.array([np.NaN for i in range(data.shape[0])])
+d_fiterrPerLine = np.array([np.NaN for i in range(data.shape[0])])
 
-# or sum up lines to get average linecut:
-#lineAvRange = [0, data.shape[0]]
-#linecut = np.mean(data[lineAvRange[0]:lineAvRange[1],:], axis=0)
-#linecut_err = np.mean(data[lineAvRange[0]:lineAvRange[1],:], axis=0) # this is not physical but for now an estimate; to do it properly, add up all raw odmr spectra and only fit in the end once.
-#linecutX = grid_x[lineNbr]
+# make linecut(s):
+lineList = [5]  # list of any ints from range(0, data.shape[0])
+lineNbr = 0
+for lineNbr in lineList:
+    grid_z = data
+    grid_z_err = err
+    nameline = name+'_linecut_'+str(lineNbr)
+    linecut = grid_z[lineNbr]
+    linecut_err = grid_z_err[lineNbr]
+    linecutX = grid_x[lineNbr]
+    
+    # or sum up lines to get average linecut:
+    #lineAvRange = [0, data.shape[0]]
+    #linecut = np.mean(data[lineAvRange[0]:lineAvRange[1],:], axis=0)
+    #linecut_err = np.mean(data[lineAvRange[0]:lineAvRange[1],:], axis=0) # this is not physical but for now an estimate; to do it properly, add up all raw odmr spectra and only fit in the end once.
+    #linecutX = grid_x[lineNbr]
+    
+    # fit to linecut:
+    unitZ           = 'T'
+    scaleFactorZ    = 1e-3
+    prefixZ         = 'm'
+    # units: SI, rad
+    conv = 28e9 # Hz/T, DOI: 10.1038/ncomms7733 and DOI: 10.1103/PhysRevB.85.205203
+    zerosplitting = 2.87e9 # Hz
+    # todo: we need this above NV specific? Obtain from magnetic field alignment.
+    # fit parameter estimates:
+    x01_est     = 15e-6
+    x02_est     = 17e-6
+    d_est       = 55e-9
+    I_est       = 1300e-6
+    B0_est      = 1.45e-3
+    theta_est   = NVcharTheta
+    phi_est     = 90*degree
+    paramsEstim = np.array([x01_est, x02_est, d_est, I_est, B0_est, theta_est, phi_est])
+    paramsFitFlags = [
+            True, # x01
+            True, # x02
+            True, # d
+            True, # I
+            True, # B0
+            False, # theta
+            False, # phi
+            ]
+    paramsNames = ('x01', 'x02', 'd', 'I', 'B0', 'theta', 'phi')
+    # set fit parameter bounds:
+    paramsLowBound = np.array([
+            -np.inf, # x01
+            -np.inf, # x02
+            -np.inf, # d
+            -np.inf, # I
+            -np.inf, # B0
+            0, # theta
+            0, # phi
+            ])
+    paramsUpBound = np.array([
+            np.inf, # x01
+            np.inf, # x02
+            np.inf, # d
+            np.inf, # I
+            np.inf, # B0
+            np.pi, # theta
+            2*np.pi, # phi
+            ])
+    paramsBounds = (paramsLowBound, paramsUpBound)
+    
+    linecutBfield = (linecut-zerosplitting)/conv
+    linecutBfield_err = (linecut_err)/conv
+    valid = np.logical_not(np.isnan(linecutX) | np.isnan(linecutBfield) | np.isnan(linecutBfield_err)) # find valid data points i.e. no nans
+    # maybe: before fitting, convert to units that are on the order of 1, so nm or um and mT ect. -> use normalize by the estimate, afterwards multiply again. Then p0=default=1. See # todo in curvefit.
+    # -> maybe this also fixes the problem that bounds on d (very small!) are handled well and sigma which does not work!
+    fitparams, fiterrs = curvefit(BNV,
+                                  linecutX[valid],
+                                  linecutBfield[valid],
+                                  paramsEstim,
+                                  paramsFitFlags,
+    #                              sigma=linecutBfield_err[valid],
+                                  bounds=paramsBounds
+                                  )
+    d_fitPerLine[lineNbr] = fitparams[paramsNames.index('d')]
+    d_fiterrPerLine[lineNbr] = fiterrs[paramsNames.index('d')]
+    
+    # plot linecut:
+    fig = plt.figure()
+    axes = fig.add_subplot(111)
+    axes.errorbar(
+            linecutX/scaleFactorXY,
+            linecutBfield/scaleFactorZ,
+            label='line Nbr {}, y = {:.2f}{}{}'.format(lineNbr, grid_y[lineNbr, 0]/scaleFactorXY, prefixXY, unitXY),
+            yerr = linecutBfield_err/scaleFactorZ,
+            fmt = 'o',
+            ecolor = 'red',
+            barsabove = True
+            )
+    denseXarray = np.arange(linecutX[0], linecutX[-1], (linecutX[-1]-linecutX[0])/1000)
+    axes.plot(
+            denseXarray/scaleFactorXY,
+            BNV(denseXarray, *fitparams)/scaleFactorZ,
+            linestyle='-',
+            color='gray',
+            label='Fit:\n{}'.format(''.join(['{}: {:.1e}+/-{:.1e}\n'.format(paramsNames[i], fitparams[i], fiterrs[i]) for i in range(len(fitparams))]))
+            )
+    axes.legend()
+    axes.set_title('{}, {}'.format(nameline, foldername))
+    axes.set_xlabel('{}{}'.format(prefixXY, unitXY))
+    axes.set_ylabel('{}{}'.format(prefixZ, unitZ))
+    #axes.set_xlim(plotrangeXY[0, 0], plotrangeXY[0, 1])
+    #axes.set_ylim(plotrangeZ[0]/scaleFactorZ, plotrangeZ[1]/scaleFactorZ)
+    axes.grid(True)
+    # save the image:
+    fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+nameline)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+    #del fig
+    #plt.clf()
 
-# fit to linecut:
-unitZ           = 'T'
-scaleFactorZ    = 1e-3
-prefixZ         = 'm'
-# units: SI, rad
-conv = 28e9 # Hz/T, DOI: 10.1038/ncomms7733 and DOI: 10.1103/PhysRevB.85.205203
-zerosplitting = 2.87e9 # Hz
-# todo: we need this above NV specific? Obtain from magnetic field alignment.
-# fit parameter estimates:
-x01_est     = 15e-6
-x02_est     = 17e-6
-d_est       = 55e-9
-I_est       = 1300e-6
-B0_est      = 1.45e-3
-theta_est   = NVcharTheta
-phi_est     = 90*degree
-paramsEstim = np.array([x01_est, x02_est, d_est, I_est, B0_est, theta_est, phi_est])
-paramsFitFlags = [
-        True, # x01
-        True, # x02
-        True, # d
-        True, # I
-        True, # B0
-        False, # theta
-        False, # phi
-        ]
-paramsNames = ('x01', 'x02', 'd', 'I', 'B0', 'theta', 'phi')
-# set fit parameter bounds:
-paramsLowBound = np.array([
-        -np.inf, # x01
-        -np.inf, # x02
-        -np.inf, # d
-        -np.inf, # I
-        -np.inf, # B0
-        0, # theta
-        0, # phi
-        ])
-paramsUpBound = np.array([
-        np.inf, # x01
-        np.inf, # x02
-        np.inf, # d
-        np.inf, # I
-        np.inf, # B0
-        np.pi, # theta
-        2*np.pi, # phi
-        ])
-paramsBounds = (paramsLowBound, paramsUpBound)
+# make statistics:
+d_mean, d_error = weighted_avg_and_std(d_fitPerLine, d_fiterrPerLine)
 
-linecutBfield = (linecut-zerosplitting)/conv
-linecutBfield_err = (linecut_err)/conv
-valid = np.logical_not(np.isnan(linecutX) | np.isnan(linecutBfield) | np.isnan(linecutBfield_err)) # find valid data points i.e. no nans
-# maybe: before fitting, convert to units that are on the order of 1, so nm or um and mT ect. -> use normalize by the estimate, afterwards multiply again. Then p0=default=1. See # todo in curvefit.
-# -> maybe this also fixes the problem that bounds on d (very small!) are handled well and sigma which does not work!
-fitparams, fiterrs = curvefit(BNV,
-                              linecutX[valid],
-                              linecutBfield[valid],
-                              paramsEstim,
-                              paramsFitFlags,
-#                              sigma=linecutBfield_err[valid],
-                              bounds=paramsBounds
-                              )
-# todo: statistics and histogram linewise as in paper and in Matlab
-
-# plot linecut:
+# plot histogram:
+unitd           = 'm'
+scaleFactord    = 1e-9
+prefixd         = 'n'
+namehist = name+'_d_hist'
+valid = np.logical_not(np.isnan(d_fitPerLine)) 
 fig = plt.figure()
 axes = fig.add_subplot(111)
-axes.errorbar(
-        linecutX/scaleFactorXY,
-        linecutBfield/scaleFactorZ,
-        label='line Nbr {}, y = {:.2f}{}{}'.format(lineNbr, grid_y[lineNbr, 0]/scaleFactorXY, prefixXY, unitXY),
-        yerr = linecutBfield_err/scaleFactorZ,
-        fmt = 'o',
-        ecolor = 'red',
-        barsabove = True
-        )
-denseXarray = np.arange(linecutX[0], linecutX[-1], (linecutX[-1]-linecutX[0])/1000)
-axes.plot(
-        denseXarray/scaleFactorXY,
-        BNV(denseXarray, *fitparams)/scaleFactorZ,
-        linestyle='-',
-        color='gray',
-        label='Fit:\n{}'.format(''.join(['{}: {:.1e}+/-{:.1e}\n'.format(paramsNames[i], fitparams[i], fiterrs[i]) for i in range(len(fitparams))]))
-        )
+axes.hist(d_fitPerLine[valid]/scaleFactord, bins=20, label='histogram fitted d values')
+axes.axvline(x=d_mean/scaleFactord, linewidth=1, color='r', label='mean d = {:.1f}+/-{:.1f} {}{}'.format(d_mean/scaleFactord, d_error/scaleFactord, prefixd, unitd))
 axes.legend()
-axes.set_title('{}, {}'.format(name, foldername))
-axes.set_xlabel('{}{}'.format(prefixXY, unitXY))
-axes.set_ylabel('{}{}'.format(prefixZ, unitZ))
-#axes.set_xlim(plotrangeXY[0, 0], plotrangeXY[0, 1])
-#axes.set_ylim(plotrangeZ[0]/scaleFactorZ, plotrangeZ[1]/scaleFactorZ)
+axes.set_title('{}, {}'.format(namehist, foldername))
+axes.set_xlabel('{}{}'.format(prefixd, unitd))
+axes.set_ylabel('#')
 axes.grid(True)
 # save the image:
-#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+namehist)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 #del fig
 #plt.clf()
+
+
+
+# todo: statistics and histogram linewise as in paper and in Matlab
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 #########################
@@ -399,6 +461,26 @@ axes.plot(
         color='green')
 axes.set_title('PHYS. REV. APPLIED 4, 014003 (2015) FIG 2')
 axes.grid(True)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

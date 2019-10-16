@@ -167,7 +167,15 @@ grid_x_full, grid_y_full = np.meshgrid(
         np.linspace(center[1]-size[1]/2, center[1]+size[1]/2, num=pixel[1]),
         np.linspace(center[0]-size[0]/2, center[0]+size[0]/2, num=pixel[0])
         )
-conversionVolt2Meter = 30/4
+
+def conversionFactorVolt2Meter(temperature):
+    """Returns conversion factor for [0,4]V software voltage
+    to the real micron distance. T is of Platform.
+    """
+    return 0.012*temperature+4.9
+
+#conversionVolt2Meter = conversionFactorVolt2Meter(40)
+conversionVolt2Meter = 30/4  # NOTE: the conversion factor is crutial as it gives the dimensions for the whole problem, including the stand-off distance.
 grid_x_full *= conversionVolt2Meter
 grid_y_full *= conversionVolt2Meter
 

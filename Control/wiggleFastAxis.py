@@ -1,17 +1,9 @@
-# todo: more to load? and why not ALL the ones from xystage (how would comanderror work best?)
-# is the code below fine?
-# script stops working when moving is requested by goto button while running. -> I think this code catches the error that is correctly thrown in this case... do we have to put try except around all await?
-# do we need a finally to release the lock again???
-
 from qs3.utils.async import Runner, Delay, CancelledError
 from qs3.utils import lock, logger
-
-# run this file by in console: run -i "C:\scratch\VarT NV scripts\Control\wiggleFastAxis.py"
-# the -i is to import the namespace of microscope, which is by default available in the console but not in the run.
-# see also the scripts folder in qs3 for how this works!
+import numpy as np
 
 
-async def wiggle(wiggleStart, wiggleEnd, wiggleCycles=100):
+async def wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles=20):
     """
     Move wiggleCycles times from (x,y)=wiggleStart to (x,y)=wiggleEnd and back.
     Units are SI as all QS3.
@@ -23,6 +15,7 @@ async def wiggle(wiggleStart, wiggleEnd, wiggleCycles=100):
         yf = float(wiggleEnd[1])
         deltax = abs(xf-xi)
         deltay = abs(yf-yi)
+        wiggleCycles = int(wiggleCycles)
     except:
         logger.error('Wiggle-Tool: Wrong position declaration')
         return
@@ -36,13 +29,13 @@ async def wiggle(wiggleStart, wiggleEnd, wiggleCycles=100):
         logger.error('Wiggle-Tool: Failed to move the scanning tip - the component is busy or unavailable')
         return
     try:
-        logger.info('Wiggle-Tool: Running wiggle task will take {:.0f}min'.format(wiggleTime/60))
+        logger.info('Wiggle-Tool: Running wiggle task will take {:.1f} min'.format(wiggleTime/60))
         await microscope.xystage.asyncOps.SetPosition((xi, yi))
         for i in range(wiggleCycles):
             await microscope.xystage.asyncOps.SetPosition((xf, yf))
-            # await Delay(1)  # for testing with Dummy backend
+            # await Delay(0.5)  # for testing with Dummy backend
             await microscope.xystage.asyncOps.SetPosition((xi, yi))
-            # await Delay(1)  # for testing with Dummy backend
+            # await Delay(0.5)  # for testing with Dummy backend
             # if i % 10 == 0:
             #     print("Wiggle-Tool: cycle {}/{}".format(i, wiggleCycles))
         logger.info('Wiggle-Tool: Wiggle task done')
@@ -58,106 +51,71 @@ async def wiggle(wiggleStart, wiggleEnd, wiggleCycles=100):
 wiggleStart = (1e-6, 1e-6)
 wiggleEnd = (2e-6, 2e-6)
 wiggleCycles = 20
-# r = Runner(wiggle(wiggleStart, wiggleEnd, wiggleCycles))
-# r.start()  # after this was executed, Runner has to be re-initiated
-# r.cancelOperationInProgress()  # this stops the task properly
+runWiggleWindow = Runner(wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles))
+runWiggleWindow.start()  # after this was executed, Runner has to be re-initiated
+# runWiggleWindow.cancelOperationInProgress()  # this stops the task properly
 
 
+async def wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles=20):
+    """
+    Approach point (x,y)=wiggleStart in wiggleCycles steps by oscillating with decreasing amplitude around it.
+    Initial amplitude is (r_x,r_y)=wiggleRadius.
+    Movement is clipped to range within x_max=y_max=maxPos and x_min=y_min=minPos.
+    Units are SI as all QS3.
+    """
+    try:
+        xf = float(wiggleEnd[0])
+        yf = float(wiggleEnd[1])
+        xR = abs(float(wiggleRadius[0]))
+        yR = abs(float(wiggleRadius[1]))
+        cycles = int(wiggleCycles * 2)
+        minPos = float(minPos)
+        maxPos = float(maxPos)
+    except:
+        logger.error('Wiggle-Tool: Wrong position declaration')
+        return
+    posList = []
+    for i in range(cycles+1):
+        amplitude = (cycles-i)/cycles
+        # xi = min(max(xf + xR * amplitude * (-1)**i, minPos), maxPos)
+        # yi = min(max(yf + yR * amplitude * (-1)**i, minPos), maxPos)
+        xi = xf + xR * amplitude * (-1)**i
+        yi = yf + yR * amplitude * (-1)**i
+        posList.append((xi, yi))
+    posList = np.clip(np.array(posList), a_min=minPos, a_max=maxPos)
+    wiggleTime = 0
+    if microscope.xystage.velocity() != 0:
+        dist = np.sqrt((np.diff(posList, axis=0)**2).sum(axis=1)).sum(axis=0)
+        wiggleTime = dist / microscope.xystage.velocity()
+    try:
+        microscope.xystage.acquireLock()
+    except lock.LockError:
+        logger.error('Wiggle-Tool: Failed to move the scanning tip - the component is busy or unavailable')
+        return
+    try:
+        logger.info('Wiggle-Tool: Running wiggle task will take {:.1f} min'.format(wiggleTime/60))
+        for i in range(posList.shape[0]):
+            await microscope.xystage.asyncOps.SetPosition(tuple(posList[i]))
+            await Delay(0.5)  # for testing with Dummy backend
+            if i % 20 == 0:
+                print("Wiggle-Tool: cycle {}/{}".format(i//2, wiggleCycles))
+        logger.info('Wiggle-Tool: Wiggle task done')
+    except microscope.xystage.CommandError as e:
+        logger.error(e)
+    except CancelledError:
+        logger.error('Wiggle-Tool: Task cancelled')
+    finally:
+        microscope.xystage.releaseLock()
+        return
 
-
-############
-# Old Code #
-############
-#
-# async def wiggleSingleAxis(wiggleStart, wiggleEnd, wiggleSetSlowAxisPoint, wiggleAxis, wiggleCycles=100):
-#     if wiggleAxis == 'x':
-#         xi = wiggleStart
-#         yi = wiggleSetSlowAxisPoint
-#         xf = wiggleEnd
-#         yf = wiggleSetSlowAxisPoint
-#     elif wiggleAxis == 'y':
-#         xi = wiggleSetSlowAxisPoint
-#         yi = wiggleStart
-#         xf = wiggleSetSlowAxisPoint
-#         yf = wiggleEnd
-#     else:
-#         logger.error('Wiggle-Tool: Wrong axis declaration')
-#         return
-#     wiggleTime = 0
-#     if microscope.xystage.velocity() != 0:
-#         wiggleTime = wiggleCycles * 2 * abs(wiggleStart - wiggleEnd) / microscope.xystage.velocity()
-#     try:
-#         microscope.xystage.acquireLock()
-#         logger.info('Wiggle-Tool: Running wiggle task will take {:.0f}min'.format(wiggleTime/60))
-#         await microscope.xystage.asyncOps.SetPosition((xi, yi))
-#         for i in range(wiggleCycles):
-#             await microscope.xystage.asyncOps.SetPosition((xf, yf))
-#             # await Delay(1)  # for testing with Dummy backend
-#             await microscope.xystage.asyncOps.SetPosition((xi, yi))
-#             # await Delay(1)  # for testing with Dummy backend
-#             if i % 10 == 0:
-#                 print("Wiggle-Tool: cycle {}/{}".format(i, wiggleCycles))
-#         microscope.xystage.releaseLock()
-#     except lock.LockError:
-#         logger.error('Wiggle-Tool: Failed to move the scanning tip - the component is busy or unavailable')
-#         return
-#     except microscope.xystage.CommandError as e:
-#         logger.error(e)
-#         return
-#     except CancelledError:
-#         logger.error('Wiggle-Tool: Task cancelled')
-#         return
-
-# wiggleStart = 1.4e-6
-# wiggleEnd = 2.2e-6
-# wiggleSetSlowAxisPoint = 1.9e-6
-# wiggleAxis = 'y'
-# wiggleCycles = 100
-# r = Runner(wiggleSingleAxis(wiggleStart, wiggleEnd, wiggleSetSlowAxisPoint, wiggleAxis, wiggleCycles))
-# r.start()
-# r.cancelOperationInProgress() # this stops the task properly
-
-
-########
-
-# # for testing:
-# class Stage:
-#     def setPosition(self, pos, blocking=True):
-#         print(pos)
-#     def velocity(self):
-#         return 1
-#
-# stage = microscope.xystage.backend
-# # stage = Stage()  # for testing
-#
-# def wiggle(wiggleStart, wiggleEnd, wiggleSetSlowAxisPoint, wiggleAxis, wiggleCycles=100):
-#     if wiggleAxis == 'x':
-#         xi = wiggleStart
-#         yi = wiggleSetSlowAxisPoint
-#         xf = wiggleEnd
-#         yf = wiggleSetSlowAxisPoint
-#
-#     if wiggleAxis == 'y':
-#         xi = wiggleSetSlowAxisPoint
-#         yi = wiggleStart
-#         xf = wiggleSetSlowAxisPoint
-#         yf = wiggleEnd
-#
-#     #print('wiggle starting')
-#     stage.setPosition([xi,yi], blocking=True)
-#     for i in range(wiggleCycles):
-#         #print('cycle {}/{}'.format(iter, wiggleCycles))
-#         stage.setPosition([xf,yf], blocking=True)
-#         stage.setPosition([xi,yi], blocking=True)
-#     #print('wiggle done')
-#
-#
-# wiggleStart = 1.4e-6
-# wiggleEnd = 2.2e-6
-# wiggleSetSlowAxisPoint = 1.9e-6
-# wiggleAxis = 'y'
-# wiggleCycles = 100
-#
-# wiggleTime = wiggleCycles*2*abs(wiggleStart-wiggleEnd)/stage.velocity()
-# print('wiggle will take {:.0f}min'.format(wiggleTime/60))
-# wiggle(wiggleStart, wiggleEnd, wiggleSetSlowAxisPoint, wiggleAxis, wiggleCycles) # run it
+# minPos = 0e-6
+# maxPos = 4e-6
+# NOTE: this only works for backends that use this syntax!
+minPos = microscope.xystage.parameters['minVoltage'].value()
+maxPos = microscope.xystage.parameters['maxVoltage'].value()
+wiggleEnd = (1e-6, 1e-6)
+wiggleRadius = (0.5e-6, 0.5e-6)
+wiggleCycles = 20
+runWigglePoint = Runner(wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles))
+runWigglePoint.start()  # after this was executed, Runner has to be re-initiated
+# runWigglePoint.cancelOperationInProgress()  # this stops the task properly

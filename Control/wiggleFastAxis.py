@@ -96,9 +96,9 @@ async def wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles=20
         logger.info('Wiggle-Tool: Running wiggle task will take {:.1f} min'.format(wiggleTime/60))
         for i in range(posList.shape[0]):
             await microscope.xystage.asyncOps.SetPosition(tuple(posList[i]))
-            await Delay(0.5)  # for testing with Dummy backend
-            if i % 20 == 0:
-                print("Wiggle-Tool: cycle {}/{}".format(i//2, wiggleCycles))
+            # await Delay(0.5)  # for testing with Dummy backend
+            # if i % 20 == 0:
+            #     print("Wiggle-Tool: cycle {}/{}".format(i//2, wiggleCycles))
         logger.info('Wiggle-Tool: Wiggle task done')
     except microscope.xystage.CommandError as e:
         logger.error(e)
@@ -111,8 +111,9 @@ async def wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles=20
 # minPos = 0e-6
 # maxPos = 4e-6
 # NOTE: this only works for backends that use this syntax!
-minPos = microscope.xystage.parameters['minVoltage'].value()
-maxPos = microscope.xystage.parameters['maxVoltage'].value()
+limitsDict = microscope.xystage.scanRange()
+minPos = limitsDict["xMin"]
+maxPos = limitsDict["xMax"]
 wiggleEnd = (1e-6, 1e-6)
 wiggleRadius = (0.5e-6, 0.5e-6)
 wiggleCycles = 20

@@ -11,23 +11,23 @@
   - inline: |
       $intgrt0 = 20n
       $intgrtStep = 20n
-  - evaluate math(nIterations=40, x='20e-9+20e-9*iter', evaluatorName='pulsedODMR-histogram', signal='ch1', reference='ch2', optimize='ch1/ch2*(ch1)**0.5'):
+  - evaluate math(nIterations=40, x='20e-9+20e-9*iter', evaluatorName='pulsedODMR-histogram', signal='ch1', reference='ch2', optimize='(1-ch1/ch2)*(ch1)**0.5'):
       - odmr_pulsed_sweep_histogram.pf
 - iterate 10:
   - inline: |
       $mwt0 = 20n
       $mwtStep = 20n
-  - evaluate math(nIterations=10, x='20e-9+20e-9*iter', evaluatorName='pulsedODMR-mwWaitTime', signal='ch1', reference='ch2', contrast='ch1/ch2'):
+  - evaluate math(nIterations=10, x='20e-9+20e-9*iter', evaluatorName='pulsedODMR-mwWaitTime', signal='ch1', reference='ch2', contrast='1-ch1/ch2'):
       - odmr_pulsed_sweep_mwWaitTime.pf
 - iterate 30:
   - inline: |
       $laserWt0 = 200n
       $laserWtStep = 100n
-  - evaluate math(nIterations=30, x='200e-9+100e-9*iter', evaluatorName='pulsedODMR-laserWaitTime', signal='ch1', reference='ch2', optimize='ch1/ch2*(ch1)**0.5'):
+  - evaluate math(nIterations=30, x='200e-9+100e-9*iter', evaluatorName='pulsedODMR-laserWaitTime', signal='ch1', reference='ch2', contrast='1-ch1/ch2'):
       - odmr_pulsed_sweep_laserWaitTime.pf
 - iterate 30:
   - inline: |
       $laserOnt0 = 100n
       $laserOntStep = 50n
-  - evaluate math(nIterations=30, x='100e-9+50e-9*iter', evaluatorName='pulsedODMR-laserOnTime', signal='ch1', reference='ch2', optimize='ch1/ch2*(ch1)**0.5'):
+  - evaluate math(nIterations=30, x='100e-9+50e-9*iter', evaluatorName='pulsedODMR-laserOnTime', signal='ch1', reference='ch2', contrast='1-ch1/ch2'):
       - odmr_pulsed_sweep_laserOnTime.pf

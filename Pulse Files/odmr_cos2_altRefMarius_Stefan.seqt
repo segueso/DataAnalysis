@@ -1,0 +1,48 @@
+{% if expType == 0 %}
+
+- iterate 1:
+  - inline: |
+      $switchingPeriod = {{switchingPeriod}}
+      $amp = {{pulseAmplitude}}
+  - evaluate odmr_softwareSweep(fStart={{startFreq}}, fStep={{stepFreq}}, nSteps={{nrPoints}}, pointDuration={{timePerPoint}}, maxPeaks={{nrPeaks}}):
+      - {{pulseFile}}
+
+{% elif expType == 1 %}
+
+- iterate 1:
+  - inline: |
+      $switchingPeriod = {{switchingPeriod}}
+  - evaluate odmr_current(fStart={{startFreq}}, fStep={{stepFreq}}, nSteps={{nrPoints}}, pointDuration={{timePerPoint}}, maxPeaks={{nrPeaks}}):
+      - {{pulseFile}}
+
+{% elif expType == 2 %}
+
+- iterate 1:
+  - inline: |
+      100n	0	0	delay#01
+- iterate {{nrPoints}}:
+  - inline: |
+      $switchingPeriod = {{switchingPeriod}}
+      $det0 = {{startDet}}
+      $detStep = {{stepFreq}}
+      $amp = {{mwAmp}}
+  - evaluate odmr_hardwareSweep(fStart={{startFreq}}, fStep={{stepFreq}}, nSteps={{nrPoints}}, maxPeaks={{nrPeaks}}):
+      - {{pulseFile}}
+
+{% elif expType == 3 %}
+
+- iterate 1:
+  - inline: |
+      100n	0	0	delay#01
+- iterate {{nrPoints}}:
+  - inline: |
+      $pulseLength = {{pulseLength}}
+      $laserOnTime = {{readoutTime}}
+      $waitTime = {{waitTime}}
+      $det0 = {{startDet}}
+      $detStep = {{stepFreq}}
+      $amp = {{mwAmp}}
+  - evaluate odmr_hardwareSweep(fStart={{startFreq}}, fStep={{stepFreq}}, nSteps={{nrPoints}}, maxPeaks={{nrPeaks}}):
+      - C:\Users\SPINvarTNV\Documents\QS3\Pulse Programs\lib\odmr_cos2_altRefMarius_Stefan.pf
+
+{% endif %}

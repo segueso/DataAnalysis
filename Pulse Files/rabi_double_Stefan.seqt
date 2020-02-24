@@ -1,0 +1,13 @@
+- iterate 1:
+  - inline: |
+      100n	0	0	delay#01
+- iterate {{nSteps}}:
+  - inline: |
+      $laserOnTime = {{laserOnTime}}
+      $waitTime = {{waitTime}}
+      $amp = {{amp}}
+      $det = {{det}}
+      $t_start = {{tStart}}
+      $dt = {{tStep}}
+  - evaluate rabi(tStart={{tStart}}, tStep={{tStep}}, nSteps={{nSteps}}, numFreq={{numFreq}}):
+      - C:\Users\SPINvarTNV\Documents\QS3\Pulse Programs\lib\rabi_double_Stefan.pf

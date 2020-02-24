@@ -1,0 +1,13 @@
+- iterate 1:
+  - inline: |
+      100n	0	0	delay#01
+- iterate {{nSteps}}:
+  - inline: |
+      $laserOnTime = {{laserOnTime}}
+      $waitTime = {{waitTime}}
+      $t_start = {{minDelay}}
+      $t_pi = {{t_pi}}
+      $dt = {{tStep}}
+      $amp = {{amp}}
+  - evaluate relaxation(tStart={{minDelay}}, tStep={{tStep}}, nSteps={{nSteps}}, logSampling={{logSampling}}):
+      - C:\Users\SPINvarTNV\Documents\QS3\Pulse Programs\lib\relaxation_Stefan.pf

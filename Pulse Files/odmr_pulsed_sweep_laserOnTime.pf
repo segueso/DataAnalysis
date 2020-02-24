@@ -6,14 +6,14 @@ $laserWaitTime = 1u
 $mwWaitTime = 0.1u
 $pulseLength = 1u
 $mwAmp = 0.3
-$f0 = 2.87G
+$det0 = 0
 
 $laserOnt0 = 10n
 $laserOntStep = 50n
 
 %Pulse sequence
 %ODMR
-$pulseLength	0	0	pulse($mwAmp, 0, $f0)
+$pulseLength	0	0	pulse($mwAmp, 0, $det0)
 $mwWaitTime	0	0	delay
 
 [$laserOnt0:$laserOntStep]	1	1	delay

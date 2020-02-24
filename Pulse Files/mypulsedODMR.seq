@@ -1,0 +1,13 @@
+- iterate 1:
+  - inline: |
+      100n	0	0	delay#01
+- iterate 54:
+  - inline: |
+      $laserOnTime = 1.2u
+      $waitTime = 1u
+      $pulseLength = 750n
+      $amp = 0.0805
+      $det0 = -4.05e6
+      $detStep = 0.15e6
+  - evaluate math(nIterations=54, x='-5e6+0.15e6*iter', evaluatorName='my pulsedODMR', xLabel='freq', signal='ch2', reference='ch1', contrast='1-ch2/ch1'):
+      - odmr_altRefMarius_Stefan.pf

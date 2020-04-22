@@ -163,10 +163,10 @@ with open(folderpath+'\\'+foldername+'\\'+filenameXY, 'r') as read_file:
 center = paramdict['rect']['center']
 size = paramdict['rect']['size']
 pixel = scalarData['odmr:resonanceFrequency0'].shape
-grid_x_full, grid_y_full = np.meshgrid(
+grid_y_full, grid_x_full = np.meshgrid(
         np.linspace(center[1]-size[1]/2, center[1]+size[1]/2, num=pixel[1]),
         np.linspace(center[0]-size[0]/2, center[0]+size[0]/2, num=pixel[0])
-        )
+        )  # this gives the array for the x and y coordinate as they are displayed in QS3 corresponding to arrays in scalarData.
 
 def conversionFactorVolt2Meter(temperature):
     """Returns conversion factor for [0,4]V software voltage
@@ -194,15 +194,15 @@ plotrangeZ      = [2.87e9, 2.96e9]
 unitXY          = 'm'
 scaleFactorXY   = 1e-6
 prefixXY        = 'u'
-#plotrangeXY    = 
+#plotrangeXY    = [[0e-6,1e-6],[0e-6,1e-6]]
 
 # maybe: clean data from nan: https://stackoverflow.com/questions/37754948/how-to-get-the-indices-list-of-all-nan-value-in-numpy-array
 # -> or do we even need to do that? I think with the line/column structure this is not possible. The fit routine below for lines/columns takes the nans out anyway.
 
-grid_z = data
-grid_x = grid_x_full
-grid_y = grid_y_full
-# or shift lines to compensate open loop errors (code works):
+grid_z = np.copy(data)  # make a real copy
+grid_x = np.copy(grid_x_full)
+grid_y = np.copy(grid_y_full)
+# or shift lines to compensate open loop errors {code worked with grid_x_full, grid_y_full = np.meshgrid(np.linspace(center[1]-... above}:
 #next two lines are for testing:
     #data = np.array([[(i*j if i-20<j*2 else i*j*2) for i in range(120)] for j in range(20)])
     #shifts = np.array([-3*i-5 for i in range(data.shape[0])])
@@ -226,18 +226,17 @@ grid_y = grid_y_full
 fig = plt.figure()
 ax  = fig.add_subplot(111)
 ax.set_title('{}, {}'.format(name, foldername))
-ax.set_xlabel('{}{}'.format(prefixXY, unitXY))
-ax.set_ylabel('{}{}'.format(prefixXY, unitXY))
+ax.set_xlabel('x [{}{}]'.format(prefixXY, unitXY))
+ax.set_ylabel('y [{}{}]'.format(prefixXY, unitXY))
 ax.set_aspect('equal')    # "scaling ratio" 1:1 to represent reality
-#ax.set_xlim( plotrangeXY[0, 0], plotrangeXY[0, 1] )
-#ax.set_ylim( plotrangeXY[1, 0], plotrangeXY[1, 1] )
-#ax.invert_xaxis() # to represent reality
+#ax.set_xlim( plotrangeXY[0, 0]/scaleFactorXY, plotrangeXY[0, 1]/scaleFactorXY )
+#ax.set_ylim( plotrangeXY[1, 0]/scaleFactorXY, plotrangeXY[1, 1]/scaleFactorXY )
 cp = ax.pcolormesh(
         grid_x/scaleFactorXY,
         grid_y/scaleFactorXY,
         grid_z/scaleFactorZ,
-        #vmin = plotrangeZ[0],
-        #vmax = plotrangeZ[1],
+        #vmin = plotrangeZ[0]/scaleFactorZ,
+        #vmax = plotrangeZ[1]/scaleFactorZ,
         cmap=None
         )
 cbar = fig.colorbar(cp)
@@ -249,11 +248,12 @@ fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=3
 d_fitPerLine = np.array([np.NaN for i in range(data.shape[0])])
 d_fiterrPerLine = np.array([np.NaN for i in range(data.shape[0])])
 
+###################
 # make linecut(s):
 lineList = [0]  # list of any ints from range(0, data.shape[0])
 for lineNbr in lineList:
-    grid_z = data
-    grid_z_err = err
+    grid_z = np.copy(data)
+    grid_z_err = np.copy(err)
     nameline = name+'_linecut_'+str(lineNbr)
     linecut = grid_z[lineNbr]
     linecut_err = grid_z_err[lineNbr]
@@ -505,7 +505,7 @@ prefixZ         = ''
 plotrangeZ      = [0, 0.3]
 
 # plot image:
-grid_z = data
+grid_z = np.copy(data)
 fig = plt.figure()
 ax  = fig.add_subplot(111)
 ax.set_title('{}, {}'.format(name, foldername))
@@ -530,7 +530,7 @@ fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=3
 
 # plot linecut:
 name = name+'_linecut'
-grid_z = data
+grid_z = np.copy(data)
 lineNbr = 0
 linecut = grid_z[lineNbr]
 lineX = grid_x[lineNbr]
@@ -567,7 +567,7 @@ prefixZ         = 'k'
 #plotrangeZ      = 
 
 # plot image:
-grid_z = data
+grid_z = np.copy(data)
 fig = plt.figure()
 ax  = fig.add_subplot(111)
 ax.set_title('{}, {}'.format(name, foldername))
@@ -592,7 +592,7 @@ cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 
 # plot linecut:
 name = name+'_linecut'
-grid_z = data
+grid_z = np.copy(data)
 lineNbr = 0
 linecut = grid_z[lineNbr]
 lineX = grid_x[lineNbr]

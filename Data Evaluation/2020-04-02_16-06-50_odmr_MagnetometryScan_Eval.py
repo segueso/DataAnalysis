@@ -64,7 +64,7 @@ name = 'ODMR_ResF0'
 unitZ           = 'Hz'
 scaleFactorZ    = 1e9
 prefixZ         = 'G'
-plotrangeZ      = [2.644e9, 2.650e9]
+plotrangeZ      = [2.6454e9, 2.64660e9]
 unitXY          = 'V'
 scaleFactorXY   = 1
 prefixXY        = ''
@@ -126,10 +126,12 @@ cp = ax.pcolormesh(
         grid_z_mod/scaleFactorZ,
         vmin = plotrangeZ[0]/scaleFactorZ,
         vmax = plotrangeZ[1]/scaleFactorZ,
-        cmap=None
+        cmap='magma'
         )
 cbar = fig.colorbar(cp)
 cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 
 # save the image:
 fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+# save the image:
+fig.savefig(ensure_dir('{}.pdf'.format(savepath+'\\'+name)), format='pdf', dpi=300, bbox_inches='tight', pad_inches=0)

@@ -137,6 +137,42 @@ degree = np.pi/180
 NVcharTheta = 54.7356*degree
 
 
+###################################################################################################################
+# Magnetic field of a very narrow (w<<z) and thick (d>>z) ferromagnetic stripe with out of plane magnetization Ms #
+###################################################################################################################
+# units: SI
+# see magnetization_reconstruction 20191030 pdf from Christian and my Mathematica file B field of Mz stripe
+# the magnetic stripe is along the y-axis, fast axis (trace) of the scan is the (+) x-axis, z-axis is thus out of plane
+#mu0 = 4*np.pi*1e-7
+#def BX(x, x0, z, Mzw):
+#    return mu0*Mzw*(x-x0)/(2*np.pi*((x-x0)**2+z**2))
+#def BZ(x, x0, z, Mzw):
+#    return mu0*Mzw*z/(2*np.pi*((x-x0)**2+z**2))
+#def BY(x, x0, z, Mzw):
+#    return 0
+#def B(x, x0, z, Mzw):
+#    return np.array([
+#            BX(x, x0, z, Mzw),
+#            BY(x, x0, z, Mzw),
+#            BZ(x, x0, z, Mzw)
+#            ])
+#def NVdirec(theta, phi):
+#    return np.array([
+#            np.sin(theta)*np.cos(phi),
+#            np.sin(theta)*np.sin(phi),
+#            np.cos(theta)
+#            ])
+## NOTE: the NV axis here is determined relative to the stripe geometry. Theta and Phi have to be transformed to this coordinate system from the tip coordinate system.
+#def BNV(x, x0, z, Mzw, B0, theta, phi):
+#    return np.dot(
+#            NVdirec(theta, phi),
+#            B(x, x0, z, Mzw)
+#            ) + B0
+#BNV = np.vectorize(BNV) # this is required to tell numpy that the function f acts element vise, not with x as the whole array upon f(xarray, ...)
+#degree = np.pi/180
+#NVcharTheta = 54.7356*degree
+
+
 ##############################
 # Specify where the data is #
 #############################
@@ -244,101 +280,134 @@ cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 # save the image:
 fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 
+
+
+###########################
+# Make linecut(s) and fit #
+###########################
+name = 'ODMR_Bfield'
+
+# list of line indices (paralel to x-axis) to evaluate in range(0, grid_z.shape[0]). grid_z, see below:
+lineList = list(range(9,50))  # use these since here stripe is approx parallel to y-axis
+#lineList = [0]  # just evaluate first line
+
+# specify a range of x indices, in which the data shall be used for the fitting. Printed in um units below:
+xrange4fit=[24, 54]
+#xrange4fit=[0,grid_z.shape[1]]  # default
+
+# fit parameter estimates:
+x01_est     = 12.3e-6
+x02_est     = 14e-6
+d_est       = 55e-9
+I_est       = 1300e-6             # 1300e-6
+B0_est      = 1.45e-3             # 1.45e-3
+theta_est   = NVcharTheta        # is always this
+phi_est     = 0*degree           # is either 0*degreee or 90*degreee or 180*degreee or 270*degreee (since Jan mounts them so, see OneNote notes)
+
+data = scalarData['odmr:resonanceFrequency0']
+err = scalarData['odmr:resonanceFrequency_err0']
+unitZ           = 'T'
+scaleFactorZ    = 1e-3
+prefixZ         = 'm'
+#plotrangeZ      = [-10e-3, 10e3]
+unitXY          = 'm'
+scaleFactorXY   = 1e-6
+prefixXY        = 'u'
+#plotrangeXY    = [[0e-6,1e-6],[0e-6,1e-6]]
+# units: SI, rad
+conv = 28e9  # Hz/T, DOI: 10.1038/ncomms7733 and DOI: 10.1103/PhysRevB.85.205203
+zerosplitting = 2.87e9 # Hz
+# todo: we need this above NV specific? Obtain from magnetic field alignment.
+
+grid_z = np.copy(data)
+grid_z_err = np.copy(err)
+grid_x = np.copy(grid_x_full)
+grid_y = np.copy(grid_y_full)
+
+print('Data used: [{:.2f}{}{} : {:.2f}{}{}]'.format(
+        grid_x[xrange4fit[0],0]/scaleFactorXY, prefixXY, unitXY,
+        grid_x[xrange4fit[1],0]/scaleFactorXY, prefixXY, unitXY)
+    )
+
+paramsEstim = np.array([x01_est, x02_est, d_est, I_est, B0_est, theta_est, phi_est])
+paramsFitFlags = [
+        True, # x01
+        True, # x02
+        True, # d
+        True, # I
+        True, # B0
+        False, # theta
+        False, # phi
+        ]
+paramsNames = ('x01', 'x02', 'd', 'I', 'B0', 'theta', 'phi')
+# set fit parameter bounds:
+paramsLowBound = np.array([
+        -np.inf, # x01
+        -np.inf, # x02
+        -np.inf, # d
+        -np.inf, # I
+        -np.inf, # B0
+        0, # theta
+        -10*degree, # phi
+        ])
+paramsUpBound = np.array([
+        np.inf, # x01
+        np.inf, # x02
+        np.inf, # d
+        np.inf, # I
+        np.inf, # B0
+        np.pi, # theta
+        100*degree, # phi
+        ])
+paramsBounds = (paramsLowBound, paramsUpBound)
+
 # save the fit results of following linecuts:
 d_fitPerLine = np.array([np.NaN for i in range(data.shape[0])])
 d_fiterrPerLine = np.array([np.NaN for i in range(data.shape[0])])
+Mzw_fitPerLine = np.array([np.NaN for i in range(data.shape[0])])
+Mzw_fiterrPerLine = np.array([np.NaN for i in range(data.shape[0])])
 
-###################
-# make linecut(s):
-lineList = [0]  # list of any ints from range(0, data.shape[0])
+#lineList = [0]  # just evaluate first line
+doFit = True  # Set to False if the paramsEstim should be plotted. Good to find initial estimates of fit params.
 for lineNbr in lineList:
-    grid_z = np.copy(data)
-    grid_z_err = np.copy(err)
     nameline = name+'_linecut_'+str(lineNbr)
-    linecut = grid_z[lineNbr]
-    linecut_err = grid_z_err[lineNbr]
-    linecutX = grid_x[lineNbr]
-    
-    # or sum up lines to get average linecut:
-    #lineAvRange = [0, data.shape[0]]
-    #linecut = np.mean(grid_z[lineAvRange[0]:lineAvRange[1],:], axis=0)
-    #linecut_err = np.mean(grid_z_err[lineAvRange[0]:lineAvRange[1],:], axis=0) # this is not physical but for now an estimate; to do it properly, add up all raw odmr spectra and only fit in the end once.
-    #linecutX = grid_x[0]
-    
-    # fit to linecut:
-    unitZ           = 'T'
-    scaleFactorZ    = 1e-3
-    prefixZ         = 'm'
-    # units: SI, rad
-    conv = 28e9 # Hz/T, DOI: 10.1038/ncomms7733 and DOI: 10.1103/PhysRevB.85.205203
-    zerosplitting = 2.87e9 # Hz
-    # todo: we need this above NV specific? Obtain from magnetic field alignment.
-    # fit parameter estimates:
-    x01_est     = 12.3e-6
-    x02_est     = 14e-6
-    d_est       = 55e-9
-    I_est       = 1300e-6             # 1300e-6
-    B0_est      = 1.45e-3             # 1.45e-3
-    theta_est   = NVcharTheta        # is always this
-    phi_est     = 0*degree           # is either 0*degreee or 90*degreee or 180*degreee or 270*degreee (since Jan mounts them so, see OneNote notes)
-    paramsEstim = np.array([x01_est, x02_est, d_est, I_est, B0_est, theta_est, phi_est])
-    paramsFitFlags = [
-            True, # x01
-            True, # x02
-            True, # d
-            True, # I
-            True, # B0
-            False, # theta
-            False, # phi
-            ]
-    paramsNames = ('x01', 'x02', 'd', 'I', 'B0', 'theta', 'phi')
-    # set fit parameter bounds:
-    paramsLowBound = np.array([
-            -np.inf, # x01
-            -np.inf, # x02
-            -np.inf, # d
-            -np.inf, # I
-            -np.inf, # B0
-            0, # theta
-            -10*degree, # phi
-            ])
-    paramsUpBound = np.array([
-            np.inf, # x01
-            np.inf, # x02
-            np.inf, # d
-            np.inf, # I
-            np.inf, # B0
-            np.pi, # theta
-            100*degree, # phi
-            ])
-    paramsBounds = (paramsLowBound, paramsUpBound)
-    
+    linecut = grid_z[:,lineNbr]
+    linecut_err = grid_z_err[:,lineNbr]
+    linecutX = grid_x[:,lineNbr]
     linecutBfield = (linecut-zerosplitting)/conv
     linecutBfield_err = (linecut_err)/conv
+
     valid = np.logical_not(np.isnan(linecutX) | np.isnan(linecutBfield) | np.isnan(linecutBfield_err)) # find valid data points i.e. no nans
+    valid[:xrange4fit[0]] = False
+    valid[xrange4fit[1]:] = False
     # maybe: before fitting, convert to units that are on the order of 1, so nm or um and mT ect. -> use normalize by the estimate, afterwards multiply again. Then p0=default=1. See # todo in curvefit.
     # -> maybe this also fixes the problem that bounds on d (very small!) are handled well and sigma which does not work!
-    fitparams, fiterrs = curvefit(BNV,
-                                  linecutX[valid],
-                                  linecutBfield[valid],
-                                  paramsEstim,
-                                  paramsFitFlags,
-    #                              sigma=linecutBfield_err[valid],
-                                  bounds=paramsBounds
-                                  )
-    d_fitPerLine[lineNbr] = fitparams[paramsNames.index('d')]
-    d_fiterrPerLine[lineNbr] = fiterrs[paramsNames.index('d')]
-    # to investigate the angles in degrees:
-    for param in ['theta', 'phi']:
-        print('{}={:.1f}+/-{:.1f}{}'.format(param, fitparams[paramsNames.index(param)]/degree, fiterrs[paramsNames.index(param)]/degree, u'\u00b0'))
+    if doFit:
+        fitparams, fiterrs = curvefit(BNV,
+                                      linecutX[valid],
+                                      linecutBfield[valid],
+                                      paramsEstim,
+                                      paramsFitFlags,
+        #                              sigma=linecutBfield_err[valid],
+                                      bounds=paramsBounds
+                                      )
+        d_fitPerLine[lineNbr] = fitparams[paramsNames.index('d')]
+        d_fiterrPerLine[lineNbr] = fiterrs[paramsNames.index('d')]
+        Mzw_fitPerLine[lineNbr] = fitparams[paramsNames.index('Mz*w')]
+        Mzw_fiterrPerLine[lineNbr] = fiterrs[paramsNames.index('Mz*w')]
+        # to investigate the angles in degrees:
+        for param in ['theta', 'phi']:
+            print('{}={:.1f}+/-{:.1f}{}'.format(param, fitparams[paramsNames.index(param)]/degree, fiterrs[paramsNames.index(param)]/degree, u'\u00b0'))
+    else:
+        fitparams, fiterrs = paramsEstim, np.zeros_like(paramsEstim)
     
     # plot linecut:
-    fig = plt.figure()
+    fig = plt.figure(figsize=(8,4.5))
     axes = fig.add_subplot(111)
     axes.errorbar(
             linecutX/scaleFactorXY,
             linecutBfield/scaleFactorZ,
-            label='line Nbr {}, y = {:.2f}{}{}'.format(lineNbr, grid_y[lineNbr, 0]/scaleFactorXY, prefixXY, unitXY),
+            label='line Nbr {}, y = {:.2f}{}{}'.format(lineNbr, grid_y[0, lineNbr]/scaleFactorXY, prefixXY, unitXY),
             yerr = linecutBfield_err/scaleFactorZ,
             fmt = 'o',
             ecolor = 'red',
@@ -350,16 +419,20 @@ for lineNbr in lineList:
             BNV(denseXarray, *fitparams)/scaleFactorZ,
             linestyle='-',
             color='gray',
-            label='Fit:\n{}'.format(''.join(['{}: {:.1e}+/-{:.1e} {}\n'.format(
-                    paramsNames[i], fitparams[i], fiterrs[i],
-                    'fix' if not paramsFitFlags[i] else ''
-                    ) for i in range(len(fitparams))]))
+            label='Fit:\n{}Data used: [{:.2f}{}{} : {:.2f}{}{}]'.format(
+                    ''.join(['{}: {:.1e}+/-{:.1e} {}\n'.format(
+                                paramsNames[i], fitparams[i], fiterrs[i],
+                                'fix' if not paramsFitFlags[i] else ''
+                            ) for i in range(len(fitparams))]),
+                    grid_x[xrange4fit[0],0]/scaleFactorXY, prefixXY, unitXY,
+                    grid_x[xrange4fit[1],0]/scaleFactorXY, prefixXY, unitXY
+                    )
             )
     axes.legend()
     axes.set_title('{}, {}'.format(nameline, foldername))
     axes.set_xlabel('{}{}'.format(prefixXY, unitXY))
     axes.set_ylabel('{}{}'.format(prefixZ, unitZ))
-    #axes.set_xlim(plotrangeXY[0, 0], plotrangeXY[0, 1])
+    #axes.set_xlim(plotrangeXY[0, 0]/scaleFactorXY, plotrangeXY[0, 1]/scaleFactorXY)
     #axes.set_ylim(plotrangeZ[0]/scaleFactorZ, plotrangeZ[1]/scaleFactorZ)
     axes.grid(True)
     # save the image:
@@ -389,12 +462,6 @@ axes.grid(True)
 fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+namehist)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 #del fig
 #plt.clf()
-
-
-
-# todo: statistics and histogram linewise as in paper and in Matlab
-
-
 
 
 

@@ -106,7 +106,8 @@ def curvefit(func, xdata, ydata, estims, fitflags, sigma=None, bounds=None):
 ############################################################################
 # units: SI
 # see DOI: 10.1038/ncomms7733
-# the magnetic stripe is along the y-axis, fast axis (trace) of the scan is the (+) x-axis, z-axis is thus out of plane
+# the magnetic stripe is along the y-axis, fast axis (trace) of the scan is the (+) x-axis, z-axis is thus out of plane.
+# the thickness (in z direction) of the stripe is much smaller than the standoff distance d.
 mu0 = 4*np.pi*1e-7
 def BX(x, x01, x02, d, I):
     return mu0*I/(2*np.pi)*(d/(d**2+(x-x01)**2)-d/(d**2+(x-x02)**2))
@@ -176,10 +177,11 @@ NVcharTheta = 54.7356*degree
 ##############################
 # Specify where the data is #
 #############################
-folderpath = r'P:\spin\Stefan Ernst\QS3_LowTNV_backup'
+folderpath = r'P:\spin\NV projects\VarT NV setup\Measurement Data Backup'
 foldername = '2019-08-09_14-36-58_odmr.seq'
 filenameZ = 'scalarData.h5' # z data
 filenameXY = 'imageMeta.json' # xy data
+filenameVectorData = 'odmr.h5' # z data
 
 
 ################################
@@ -189,6 +191,14 @@ file = h5py.File(folderpath+'\\'+foldername+'\\'+filenameZ, 'r')
 savepath = folderpath+'\\'+foldername+'_analysis'
 scalarData = file['data']
 print(scalarData.dtype)
+
+
+##########################################
+# Load curves of each pixel = vectordata #
+##########################################
+fileVectorData = h5py.File(folderpath+'\\'+foldername+'\\seq0\\eval\\'+filenameVectorData, 'r')
+vectorData = fileVectorData['data']
+print(vectorData.dtype)
 
 
 #######################
@@ -214,6 +224,12 @@ def conversionFactorVolt2Meter(temperature):
 conversionVolt2Meter = 30/4  # NOTE: the conversion factor is crutial as it gives the dimensions for the whole problem, including the stand-off distance.
 grid_x_full *= conversionVolt2Meter
 grid_y_full *= conversionVolt2Meter
+
+def getxyIndx(pos):
+    """return (idxX, idxY) index that is closest to the given position (x, y) in SI units"""
+    idxX = (np.abs(grid_x_full[:,0] - pos[0])).argmin()
+    idxY = (np.abs(grid_y_full[0,:] - pos[1])).argmin()
+    return (idxX, idxY)
 
 
 #######################
@@ -278,7 +294,7 @@ cp = ax.pcolormesh(
 cbar = fig.colorbar(cp)
 cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 # save the image:
-fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 
 
 
@@ -316,7 +332,7 @@ prefixXY        = 'u'
 #plotrangeXY    = [[0e-6,1e-6],[0e-6,1e-6]]
 # units: SI, rad
 conv = 28e9  # Hz/T, DOI: 10.1038/ncomms7733 and DOI: 10.1103/PhysRevB.85.205203
-zerosplitting = 2.87e9 # Hz
+zerosplitting = 2.87e9 # Hz, ATTENTION: due to 100MHz IQ mixing, this is actually 2.77e9 sometimes!
 # todo: we need this above NV specific? Obtain from magnetic field alignment.
 
 grid_z = np.copy(data)
@@ -436,7 +452,7 @@ for lineNbr in lineList:
     #axes.set_ylim(plotrangeZ[0]/scaleFactorZ, plotrangeZ[1]/scaleFactorZ)
     axes.grid(True)
     # save the image:
-    fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+nameline)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+    #fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+nameline)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
     #del fig
     #plt.clf()
 
@@ -459,9 +475,89 @@ axes.set_xlabel('{}{}'.format(prefixd, unitd))
 axes.set_ylabel('#')
 axes.grid(True)
 # save the image:
-fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+namehist)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+namehist)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 #del fig
 #plt.clf()
+
+
+
+##########################################
+# Plot curves of each pixel = vectordata #
+##########################################
+odmrdataFrequ = vectorData['frequency']
+odmrdataContr = vectorData['contrast']
+odmrdataSig = vectorData['sig']
+print(odmrdataFrequ.shape)
+name = 'vectorData_ODMR_sig'
+
+# plot odmr sig for pixel:
+unitX           = 'Hz'
+scaleFactorX    = 1e9
+prefixX         = 'G'
+#plotrangeX      = [2.64e9, 2.65e9]
+unitY          = 'cts'
+scaleFactorY   = 1e3
+prefixY        = 'k'
+#plotrangeY    = [0, 100e3]
+
+# eigther hand over a list of positions of which the odmr curves are plotted:
+#posList = np.array([
+#        (2.544e-6, 0.7222e-6),
+#        (2.481e-6, 0.8647e-6),
+#        ])
+#idxList = [getxyIndx(pos) for pos in posList] # list of pixels to plot. First index is to select x index. E.g. [(20, 13)]
+
+# or hand over one index around which odmr curves are plotted:
+idxCenter = (51, 47)
+idxRange = 4
+idxList = [(idxCenter[0], idxCenter[1]+i) for i in range(-idxRange, idxRange)]
+#idxList = [(idxCenter[0]+i, idxCenter[1]) for i in range(-idxRange, idxRange)]
+
+fig = plt.figure(figsize=(8,4.5))
+axes = fig.add_subplot(111)
+idxNbr = len(idxList)
+plotincr = 1/idxNbr
+for i, xyidx in enumerate(idxList):
+    pixelFrequ = odmrdataFrequ[xyidx]
+    pixelSig = odmrdataSig[xyidx]
+    pixelContr = odmrdataContr[xyidx]
+    namecurve = 'odmr @ x,y=({:.2f}, {:.2f}){}{} {}'.format(
+                        grid_x_full[xyidx]/scaleFactorXY, grid_y_full[xyidx]/scaleFactorXY,
+                        prefixXY, unitXY, xyidx
+                        )
+    axes.plot(
+            pixelFrequ/scaleFactorX,
+            pixelSig/scaleFactorY,
+            label=namecurve,
+            linewidth= 5 - abs(0.5 - plotincr*i)*8,
+            color= [1.0 - 4*(plotincr*i - 0.5)**2,
+                    (plotincr*i)**3,
+                    (1 - plotincr*i)**3],
+            #linestyle=(0, (3+plotincr*i/3., 1)),  # For example, (0, (3, 10, 1, 15)) means (3pt line, 10pt space, 1pt line, 15pt space) with no offset.
+            zorder = 2 + idxNbr*(1 - 2*abs(plotincr*i - 0.5)),
+            )
+axes.legend()
+axes.set_title('{}, {}'.format(name, foldername))
+axes.set_xlabel('{}{}'.format(prefixX, unitX))
+axes.set_ylabel('{}{}'.format(prefixY, unitY))
+#axes.set_xlim(plotrangeX[0]/scaleFactorX, plotrangeX[1]/scaleFactorX)
+#axes.set_ylim(plotrangeY[0]/scaleFactorY, plotrangeY[1]/scaleFactorY)
+axes.grid(True)
+# save the image:
+#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#del fig
+#plt.clf()
+
+
+
+
+
+
+
+
+
+
+
 
 
 

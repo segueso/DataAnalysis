@@ -246,7 +246,7 @@ plotrangeZ      = [2.87e9, 2.96e9]
 unitXY          = 'm'
 scaleFactorXY   = 1e-6
 prefixXY        = 'u'
-#plotrangeXY    = [[0e-6,1e-6],[0e-6,1e-6]]
+#plotrangeXY    = np.array([[0e-6,1e-6],[0e-6,1e-6]])
 
 # maybe: clean data from nan: https://stackoverflow.com/questions/37754948/how-to-get-the-indices-list-of-all-nan-value-in-numpy-array
 # -> or do we even need to do that? I think with the line/column structure this is not possible. The fit routine below for lines/columns takes the nans out anyway.
@@ -329,7 +329,7 @@ prefixZ         = 'm'
 unitXY          = 'm'
 scaleFactorXY   = 1e-6
 prefixXY        = 'u'
-#plotrangeXY    = [[0e-6,1e-6],[0e-6,1e-6]]
+#plotrangeXY    = np.array([[0e-6,1e-6],[0e-6,1e-6]])
 # units: SI, rad
 conv = 28e9  # Hz/T, DOI: 10.1038/ncomms7733 and DOI: 10.1103/PhysRevB.85.205203
 zerosplitting = 2.87e9 # Hz, ATTENTION: due to 100MHz IQ mixing, this is actually 2.77e9 sometimes!
@@ -476,6 +476,129 @@ axes.set_ylabel('#')
 axes.grid(True)
 # save the image:
 #fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+namehist)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#del fig
+#plt.clf()
+
+
+
+#############################################
+# Plot section and make histogram of z data #
+#############################################
+name = 'ODMR_ResF0_sec_histo'
+unitZ           = 'Hz'
+scaleFactorZ    = 1e6
+prefixZ         = 'M'
+unitXY          = 'm'
+scaleFactorXY   = 1e-6
+prefixXY        = 'u'
+
+# cut to section in x,y,z:
+secZRange = np.array([2.0e9, 3.5e9])  # set beyond real range to take all z data.
+secPosRange = np.array((  # (xstart, ystart) ; (xend, yend)
+        (0e-6, 0e-6),
+        (1e-6, 1e-6)
+        ))
+idxRange = np.array((
+        getxyIndx(secPosRange[0]),
+        getxyIndx(secPosRange[1])
+        ))
+# alternatively, specify the row and colum index directly. x is row, y is column in ploted image:
+#idxRange = np.array(((5, 5), (15, 15)))  # (xstart, ystart) ; (xend, yend)
+temp = data[idxRange[0, 0]:idxRange[1, 0], idxRange[0, 1]:idxRange[1, 1]].copy()
+temp = np.nan_to_num(temp)
+tempnans = np.full_like(temp, np.nan)
+grid_z_sec = np.where(secZRange[0] < temp, temp, tempnans)
+grid_z_sec = np.where(temp < secZRange[1], grid_z_sec, tempnans)
+grid_zErr_sec = err[idxRange[0, 0]:idxRange[1, 0], idxRange[0, 1]:idxRange[1, 1]].copy()
+grid_x_sec = grid_x_full[idxRange[0, 0]:idxRange[1, 0], idxRange[0, 1]:idxRange[1, 1]].copy()
+grid_y_sec = grid_y_full[idxRange[0, 0]:idxRange[1, 0], idxRange[0, 1]:idxRange[1, 1]].copy()
+
+# plot image:
+fig = plt.figure()
+ax  = fig.add_subplot(111)
+ax.set_title('{}, {}'.format(name, foldername))
+ax.set_xlabel('x [{}{}]'.format(prefixXY, unitXY))
+ax.set_ylabel('y [{}{}]'.format(prefixXY, unitXY))
+ax.set_aspect('equal')    # "scaling ratio" 1:1 to represent reality
+cp = ax.pcolormesh(
+        grid_x_sec/scaleFactorXY,
+        grid_y_sec/scaleFactorXY,
+        grid_z_sec/scaleFactorZ,
+        cmap=None
+        )
+cbar = fig.colorbar(cp)
+cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
+# save the image:
+#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name+'_area')), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+
+# make statistics (only with f0 and f0err not nan data):
+f0array = grid_z_sec.flatten()
+f0Errarray = grid_zErr_sec.flatten()
+valid = np.logical_and(np.logical_not(np.isnan(f0array)), np.logical_not(np.isnan(f0Errarray)))
+f0array = f0array[valid]
+f0Errarray = f0Errarray[valid]
+f0_mean, f0_mean_err = weighted_avg_and_std(f0array, f0Errarray)
+f0err_mean = f0Errarray.mean()
+
+binNbr = min(60, int(f0array.size/10))
+
+hist, bin_edges = np.histogram(f0array, bins=binNbr) # see also 'auto' option for bin determining.
+bins = (bin_edges[1:] + bin_edges[:-1]) / 2 # use the center of each bin as x value for the hist as y value.
+
+def Gauss(x, x0, sigma, A):
+    return A*np.exp( -(x-x0)**2/(2*sigma**2) )
+Gauss = np.vectorize(Gauss) # this is required to tell numpy that the function f acts element vise, not with x as the whole array upon f(xarray, ...)
+
+# fit parameter estimates:
+x0_est = f0_mean
+sigma_est = f0err_mean
+A_est = hist.max()
+paramsEstim = np.array([x0_est, sigma_est, A_est])
+paramsFitFlags = [
+        True, # x0
+        True, # sigma
+        True, # A
+        ]
+paramsNames = ('x0', 'sigma', 'A')
+# set fit parameter bounds:
+paramsLowBound = np.array([
+        0, # x0
+        0, # sigma
+        0, # A
+        ])
+paramsUpBound = np.array([
+        np.inf, # x0
+        np.inf, # sigma
+        np.inf, # A
+        ])
+paramsBounds = (paramsLowBound, paramsUpBound)
+fitparams, fiterrs = curvefit(Gauss,
+                              bins,
+                              hist,
+                              paramsEstim,
+                              paramsFitFlags,
+                              bounds=paramsBounds
+                              )
+
+# plot histogram:
+fig = plt.figure()
+axes = fig.add_subplot(111)
+axes.hist(f0array/scaleFactorZ, bins=binNbr, label='histogram f0: x,y =\n {}{}{}\n z = {} {}{}'.format(secPosRange/scaleFactorXY, prefixXY, unitXY, secZRange/scaleFactorZ, prefixZ, unitZ))
+axes.axvline(x=f0_mean/scaleFactorZ, linewidth=1, color='r', label='mean f0 = {:.2f} {}{}, mean f0err = {:.3f} {}{}'.format(f0_mean/scaleFactorZ, prefixZ, unitZ, f0err_mean/scaleFactorZ, prefixZ, unitZ))
+
+# axes.plot(bins/scaleFactorZ, hist)
+axes.plot(bins/scaleFactorZ,
+          Gauss(bins, *fitparams),
+          label='Gauss-Fit: sigma = {:.3f} +/- {:.3f} {}{}'.format(fitparams[paramsNames.index('sigma')]/scaleFactorZ, fiterrs[paramsNames.index('sigma')]/scaleFactorZ, prefixZ, unitZ)
+          )
+
+axes.legend()
+axes.set_title('{}, {}'.format(name, foldername))
+axes.set_xlabel('{}{}'.format(prefixZ, unitZ))
+axes.set_ylabel('#')
+axes.grid(True)
+# save the image:
+#fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 #del fig
 #plt.clf()
 

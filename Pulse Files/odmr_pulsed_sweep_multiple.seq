@@ -5,8 +5,8 @@
       $mwWaitTime = 0.2u
       $pulseLength = 750n
       $mwAmp = 0.0805
-      $det0 = 0
-      100n	0	0	delay#01
+      $df = 0
+      500n	0	0	delay#01
 - iterate 30:
   - inline: |
       $intgrt0 = 50n

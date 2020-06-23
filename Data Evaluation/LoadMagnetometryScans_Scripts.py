@@ -532,7 +532,7 @@ cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 #fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name+'_area')), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 
 # make statistics (only with f0 and f0err not nan data):
-f0array = grid_z_sec.flatten()
+f0array = grid_z_sec.flatten()  # this starts at xmin,ymin and first goes to xmin,ymax and then from bottom to top row after row.
 f0Errarray = grid_zErr_sec.flatten()
 valid = np.logical_and(np.logical_not(np.isnan(f0array)), np.logical_not(np.isnan(f0Errarray)))
 f0array = f0array[valid]

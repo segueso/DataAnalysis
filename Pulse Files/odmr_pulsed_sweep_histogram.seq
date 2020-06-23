@@ -1,6 +1,6 @@
 - iterate 1:
   - inline: |
-      100n	0	0	delay#01
+      500n	0	0	delay#01
 - iterate 30:
   - inline: |
       $laserOnTime = 2.2u
@@ -8,7 +8,7 @@
       $mwWaitTime = 0.2u
       $pulseLength = 750n
       $mwAmp = 0.0805
-      $det0 = 0
+      $df = 0
       $intgrt0 = 50n
       $intgrtStep = 70n
   - evaluate math(nIterations=30, x='50e-9+70e-9*iter', evaluatorName='pulsedODMR-histogram', xLabel='Integration Time', signal='ch1', reference='ch2', contrast='1-ch1/ch2', optimize='(1-ch1/ch2)*(ch1)**0.5'):

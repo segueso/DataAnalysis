@@ -1,13 +1,13 @@
 - iterate 1:
   - inline: |
-      100n	0	0	delay#01
+      500n	0	0	delay#01
 - iterate 20:
   - inline: |
       $laserWaitTime = 1.8u
       $mwWaitTime = 0.2u
       $pulseLength = 750n
       $mwAmp = 0.0805
-      $det0 = 0
+      $df = 0
       $laserOnt0 = 30n
       $laserOntStep = 150n
   - evaluate math(nIterations=20, x='30e-9+150e-9*iter', evaluatorName='pulsedODMR-laserOnTime', xLabel='laserOnTime', signal='ch1', reference='ch2', contrast='1-(ch1/ch2)'):

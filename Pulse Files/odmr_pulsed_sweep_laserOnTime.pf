@@ -1,19 +1,18 @@
-% Variable definitions
-
-% Pulse sequence
 %Duration	Channel	Laser	Waveforms
-$laserWaitTime = 1u
+%Variable definitions
+$laserWaitTime = 1.6u
 $mwWaitTime = 0.1u
+$mwAmp = 0.1
+
 $pulseLength = 1u
-$mwAmp = 0.3
-$det0 = 0
+$df = 0
 
 $laserOnt0 = 10n
 $laserOntStep = 50n
 
 %Pulse sequence
 %ODMR
-$pulseLength	0	0	pulse($mwAmp, 0, $det0)
+$pulseLength	0	0	pulse($mwAmp, 0, $df)
 $mwWaitTime	0	0	delay
 
 [$laserOnt0:$laserOntStep]	1	1	delay

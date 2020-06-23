@@ -1,52 +1,89 @@
-{% if expType == 0 %}
+{# ---------------------------------------------------------------------------------------------------------------
+A sequence script (*.seqt) file is a jinjia template used by the wizard to generate a sequence (*.seq). The syntax
+is mostly the same as for sequence files. Additionally, the script allows templating variables which can then be 
+configured with the wizard in QS3. To use such a varable, write '{{variableName}}'.
+
+There are two options to customize you sequence beyond the settings that the wizard provides:
+	(a) Make use of the "Extra Options" box. Any parameter can be overwritten there, even those that are not
+		accessible on the GUI level.
+	(b) Customize the file below. The if cases distinguish between the drop-down menu options.
+The following parameters are used in ODMR sequences:
+	- fStart: starting frequency of the ODMR sweep
+	- dfStart: starting frequency relative to center frequency (detuning) [hardware sweeps only]
+	- fStep: step size of the ODMR sweep
+	- nSteps:  number of steps of the ODMR sweep
+	- nrPeaks: number of peaks that evaluator will fit
+	- mwAmp: amplitude of the microwave pulse
+	- pointDuration: Time spent integrating each point [software sweeps only]
+	- integrationTime: Total duration of the experiment [hardware sweeps only]
+	- switchingPeriod: Time spent with MW on/off [cw only]
+	- pulseLength: Duration of the pi-pulse [pulsed only]
+	- readoutTime: Duration of the readout and initialization pulse [pulsed only]
+	- laserWaitTime: Time to wait after laser pulses [pulsed only]
+	- mwWaitTime: Time to wait after the mw projection [pulsed only]
+	- pulseFile: path pointing to pulse file
+-------------------------------------------------------------------------------------------------------------- #}
+
+{% if expType == 'softwareSweep' %}
 
 - iterate 1:
   - inline: |
+{% for name, val in extraOptions.items() %}
+      ${{name}} = {{val}}
+{% endfor %}
       $switchingPeriod = {{switchingPeriod}}
-      $amp = {{pulseAmplitude}}
+      $mwAmp = {{mwAmp}}
   - evaluate luminescence():
-    - evaluate odmr_softwareSweep(fStart={{startFreq}}, fStep={{stepFreq}}, nSteps={{nrPoints}}, pointDuration={{timePerPoint}}, maxPeaks={{nrPeaks}}):
+    - "evaluate odmr_softwareSweep(fStart={{fStart}}, fStep={{fStep}}, nSteps={{nSteps}}, pointDuration={{pointDuration}}, nrPeaks={{nrPeaks}}, fitGuess={{fitGuess}}, fitBounds={{fitBounds}})":
       - {{pulseFile}}
 
-{% elif expType == 1 %}
+{% elif expType == 'softwareSweep_current' %}
 
 - iterate 1:
   - inline: |
-      $switchingPeriod = {{switchingPeriod}}
+{% for name, val in extraOptions.items() %}
+      ${{name}} = {{val}}
+{% endfor %}
+      $switchingPeriod = {{switchingPeriod}} 
+      $mwAmp = {{mwAmp}}
   - evaluate luminescence():
-    - evaluate odmr_current(fStart={{startFreq}}, fStep={{stepFreq}}, nSteps={{nrPoints}}, pointDuration={{timePerPoint}}, maxPeaks={{nrPeaks}}):
+    - evaluate odmr_current(fStart={{fStart}}, fStep={{fStep}}, nSteps={{nSteps}}, pointDuration={{pointDuration}}, nrPeaks={{nrPeaks}}):
       - {{pulseFile}}
 
-{% elif expType == 2 %}
+{% elif expType == 'hardwareSweep' %}
 
 - iterate 1:
   - inline: |
-      100n	0	0	delay#01
-- iterate {{nrPoints}}:
+      500n	0	0	delay#01
+- iterate {{nSteps}}:
   - inline: |
+{% for name, val in extraOptions.items() %}
+      ${{name}} = {{val}}
+{% endfor %}
       $switchingPeriod = {{switchingPeriod}}
-      $det0 = {{startDet}}
-      $detStep = {{stepFreq}}
-      $amp = {{mwAmp}}
+      $dfStart = {{dfStart}}
+      $fStep = {{dfStep}}
+      $mwAmp = {{mwAmp}}
   - evaluate luminescence():
-    - evaluate odmr_hardwareSweep(fStart={{startFreq}}, fStep={{stepFreq}}, nSteps={{nrPoints}}, maxPeaks={{nrPeaks}}):
+    - "evaluate odmr_hardwareSweep(fStart={{fStart}}, fStep={{fStep}}, nSteps={{nSteps}}, nrPeaks={{nrPeaks}}, fitGuess={{fitGuess}}, fitBounds={{fitBounds}})":
       - {{pulseFile}}
 
-{% elif expType == 3 %}
+{% elif expType == 'pulsed' %}
 
 - iterate 1:
   - inline: |
-      100n	0	0	delay#01
-- iterate {{nrPoints}}:
+      500n	0	0	delay#01
+- iterate {{nSteps}}:
   - inline: |
+{% for name, val in extraOptions.items() %}
+      ${{name}} = {{val}}
+{% endfor %}
       $pulseLength = {{pulseLength}}
-      $laserOnTime = {{readoutTime}}
-      $waitTime = {{waitTime}}
-      $det0 = {{startDet}}
-      $detStep = {{stepFreq}}
-      $amp = {{mwAmp}}
+      $dfStart = {{dfStart}}
+      $fStep = {{dfStep}}
+      $mwAmp = {{mwAmp}}
   - evaluate luminescence():
-    - evaluate odmr_hardwareSweep(fStart={{startFreq}}, fStep={{stepFreq}}, nSteps={{nrPoints}}, maxPeaks={{nrPeaks}}):
+    - "evaluate odmr_hardwareSweep(fStart={{fStart}}, fStep={{fStep}}, nSteps={{nSteps}}, nrPeaks={{nrPeaks}}, fitGuess={{fitGuess}}, fitBounds={{fitBounds}})":
       - C:\Users\SPINvarTNV\Documents\QS3\Pulse Programs\lib\odmr_altRefMarius_Stefan.pf
 
 {% endif %}

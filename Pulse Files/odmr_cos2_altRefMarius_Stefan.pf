@@ -1,20 +1,21 @@
 %Duration	Channel	Laser	Waveforms
 %Variable definitions
-$laserOnTime = 1.5u
-$waitTime = 1u
-$amp = 0.5
-$detuning = 0
+$laserOnTime = 1.2u
+$laserWaitTime = 1.6u
+$mwWaitTime = 0.1u
+$mwAmp = 0.1
 
-$det0 = -50e6
-$detStep = 5e6
+$refDelay = 0.6u
+
+$dfStart = -15e6
+$fStep = 3e6
 
 %Pulse sequence
 %ODMR
-$pulseLength	0	0	cos2($amp, 0, [$det0:$detStep])
-0.2u	0	0	delay
-0.6u	2	1	delay
-%$waitTime	0	0	delay
+$pulseLength	0	0	cos2($mwAmp, 0, [$dfStart:$fStep])
+$mwWaitTime	0	0	delay
+$refDelay	2	1	delay
 
 %Reference
-$laserOnTime-0.6u	1	1	delay
-$waitTime	0	0	delay
+$laserOnTime-$refDelay	1	1	delay
+$laserWaitTime	0	0	delay

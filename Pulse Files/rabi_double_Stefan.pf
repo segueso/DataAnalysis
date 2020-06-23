@@ -1,23 +1,24 @@
 %Duration	Channel	Laser	Waveforms
 %Variable definitions
-$laserOnTime = 1.5u
-$waitTime = 1u
+$laserOnTime = 1.2u
+$laserWaitTime = 1.6u
+$mwWaitTime = 0.1u
 
-$amp = 0.5
-$detuning = 0
+$mwAmp = 0.1
+$df = 0
 
-$dt = 2n
-$t_start = 0n
+$tStep = 2n
+$tStart = 0n
 
 %Pulse sequence
 
 %Rabi
-[$t_start:$dt]	0	0	pulse($amp, 0, $detuning- 1.5025e6)
-[$t_start:$dt]	0	0	pulse($amp, 0, $detuning+ 1.5025e6)
-200n		0	0	delay
+[$tStart:$tStep]	0	0	pulse($mwAmp, 0, $df- 1.5025e6)
+[$tStart:$tStep]	0	0	pulse($mwAmp, 0, $df+ 1.5025e6)
+$mwWaitTime		0	0	delay
 $laserOnTime	1	1	delay
-$waitTime	0	0	delay
+$laserWaitTime	0	0	delay
 
 %Reference
 $laserOnTime	2	1	delay
-$waitTime	0	0	delay
+$laserWaitTime	0	0	delay

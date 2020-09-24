@@ -3,9 +3,10 @@ from qs3.utils import lock, logger
 import numpy as np
 
 
-async def wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles=20):
+async def wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles=20, wiggleVelocity=None):
     """
     Move wiggleCycles times from (x,y)=wiggleStart to (x,y)=wiggleEnd and back.
+    If specified, the xystage speed is changed to wiggleVelocity for the duration of this task.
     Units are SI as all QS3.
     """
     try:
@@ -19,17 +20,21 @@ async def wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles=20):
     except:
         logger.error('Wiggle-Tool: Wrong position declaration')
         return
-    wiggleTime = 0
-    if microscope.xystage.velocity() != 0:
-        maxDist = max(deltax, deltay)
-        wiggleTime = wiggleCycles * 2 * maxDist / microscope.xystage.velocity()
     try:
         microscope.xystage.acquireLock()
     except lock.LockError:
         logger.error('Wiggle-Tool: Failed to move the scanning tip - the component is busy or unavailable')
         return
+    if float(wiggleVelocity):
+        defaultVelocity = microscope.xystage.velocity()
+        microscope.xystage.setVelocity(float(wiggleVelocity))
+        logger.info('Wiggle-Tool: xystage velocity set to {:.3f} um/s'.format(microscope.xystage.velocity()/1e-6))
+    wiggleTime = 0
+    if microscope.xystage.velocity() != 0:
+        maxDist = max(deltax, deltay)
+        wiggleTime = wiggleCycles * 2 * maxDist / microscope.xystage.velocity()
+    logger.info('Wiggle-Tool: Running wiggle task will take {:.1f} min'.format(wiggleTime/60))
     try:
-        logger.info('Wiggle-Tool: Running wiggle task will take {:.1f} min'.format(wiggleTime/60))
         await microscope.xystage.asyncOps.SetPosition((xi, yi))
         for i in range(wiggleCycles):
             await microscope.xystage.asyncOps.SetPosition((xf, yf))
@@ -44,6 +49,9 @@ async def wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles=20):
     except CancelledError:
         logger.error('Wiggle-Tool: Task cancelled')
     finally:
+        if float(wiggleVelocity):
+            microscope.xystage.setVelocity(defaultVelocity)
+            logger.info('Wiggle-Tool: xystage velocity set to {:.3f} um/s'.format(microscope.xystage.velocity()/1e-6))
         microscope.xystage.releaseLock()
         return
 
@@ -51,16 +59,18 @@ async def wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles=20):
 wiggleStart = (1e-6, 1e-6)
 wiggleEnd = (2e-6, 2e-6)
 wiggleCycles = 20
-runWiggleWindow = Runner(wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles))
+wiggleVelocity = None
+runWiggleWindow = Runner(wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles=wiggleCycles, wiggleVelocity=wiggleVelocity))
 runWiggleWindow.start()  # after this was executed, Runner has to be re-initiated
 # runWiggleWindow.cancelOperationInProgress()  # this stops the task properly
 
 
-async def wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles=20):
+async def wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles=20, wiggleVelocity=None):
     """
-    Approach point (x,y)=wiggleStart in wiggleCycles steps by oscillating with decreasing amplitude around it.
+    Approach point (x,y)=wiggleEnd in wiggleCycles steps by oscillating with decreasing amplitude around it.
     Initial amplitude is (r_x,r_y)=wiggleRadius.
     Movement is clipped to range within x_max=y_max=maxPos and x_min=y_min=minPos.
+    If specified, the xystage speed is changed to wiggleVelocity for the duration of this task.
     Units are SI as all QS3.
     """
     try:
@@ -77,23 +87,25 @@ async def wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles=20
     posList = []
     for i in range(cycles+1):
         amplitude = (cycles-i)/cycles
-        # xi = min(max(xf + xR * amplitude * (-1)**i, minPos), maxPos)
-        # yi = min(max(yf + yR * amplitude * (-1)**i, minPos), maxPos)
         xi = xf + xR * amplitude * (-1)**i
         yi = yf + yR * amplitude * (-1)**i
         posList.append((xi, yi))
     posList = np.clip(np.array(posList), a_min=minPos, a_max=maxPos)
-    wiggleTime = 0
-    if microscope.xystage.velocity() != 0:
-        dist = np.sqrt((np.diff(posList, axis=0)**2).sum(axis=1)).sum(axis=0)
-        wiggleTime = dist / microscope.xystage.velocity()
     try:
         microscope.xystage.acquireLock()
     except lock.LockError:
         logger.error('Wiggle-Tool: Failed to move the scanning tip - the component is busy or unavailable')
         return
+    if float(wiggleVelocity):
+        defaultVelocity = microscope.xystage.velocity()
+        microscope.xystage.setVelocity(float(wiggleVelocity))
+        logger.info('Wiggle-Tool: xystage velocity set to {:.3f} um/s'.format(microscope.xystage.velocity()/1e-6))
+    wiggleTime = 0
+    if microscope.xystage.velocity() != 0:
+        dist = np.sqrt((np.diff(posList, axis=0)**2).sum(axis=1)).sum(axis=0)
+        wiggleTime = dist / microscope.xystage.velocity()
+    logger.info('Wiggle-Tool: Running wiggle task will take {:.1f} min'.format(wiggleTime/60))
     try:
-        logger.info('Wiggle-Tool: Running wiggle task will take {:.1f} min'.format(wiggleTime/60))
         for i in range(posList.shape[0]):
             await microscope.xystage.asyncOps.SetPosition(tuple(posList[i]))
             # await Delay(0.5)  # for testing with Dummy backend
@@ -105,18 +117,22 @@ async def wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles=20
     except CancelledError:
         logger.error('Wiggle-Tool: Task cancelled')
     finally:
+        if float(wiggleVelocity):
+            microscope.xystage.setVelocity(defaultVelocity)
+            logger.info('Wiggle-Tool: xystage velocity set to {:.3f} um/s'.format(microscope.xystage.velocity()/1e-6))
         microscope.xystage.releaseLock()
         return
 
 # minPos = 0e-6
 # maxPos = 4e-6
-# NOTE: this only works for backends that use this syntax!
+# NOTE: below only works for backends that use this syntax!
 limitsDict = microscope.xystage.scanRange()
 minPos = limitsDict["xMin"]
 maxPos = limitsDict["xMax"]
 wiggleEnd = (1e-6, 1e-6)
 wiggleRadius = (0.5e-6, 0.5e-6)
 wiggleCycles = 20
-runWigglePoint = Runner(wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles))
+wiggleVelocity = None
+runWigglePoint = Runner(wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles, wiggleVelocity=wiggleVelocity))
 runWigglePoint.start()  # after this was executed, Runner has to be re-initiated
 # runWigglePoint.cancelOperationInProgress()  # this stops the task properly

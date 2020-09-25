@@ -1,0 +1,14 @@
+- iterate 1:
+  - inline: |
+      500n	0	0	delay#01
+- iterate 41:
+  - inline: |
+      $laserOnTime = 1.2u
+      $laserWaitTime = 1.8u
+      $mwWaitTime = 0.2u
+      $pulseLength = 1.0u
+      $mwAmp0 = 0
+      $mwAmpStep = 0.01
+      $df = 0
+  - evaluate math(nIterations=41, x='0+0.01*iter', evaluatorName='rabiAmplitudeSweep', xLabel='amplitude', signal='ch1', reference='ch2', contrast='ch1/ch2'):
+      - rabi_ampSweep.pf

@@ -1,0 +1,10 @@
+- iterate 1:
+  - inline: |
+      100n	0	0	delay#01
+- iterate 31:
+  - inline: |
+      $laserOnTime = 1.2u
+      $laserWaitTime0 = 0n
+      $laserWaitTimeStep = 60n
+  - evaluate math(nIterations=31, x='60e-9*iter', evaluatorName='SSL', xLabel='pulseDelay', signal='ch2', reference='ch1', fluorescence='ch2/ch1'):
+      - SSL_sweep.pf

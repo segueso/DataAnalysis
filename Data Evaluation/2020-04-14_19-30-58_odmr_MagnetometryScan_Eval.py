@@ -99,9 +99,42 @@ cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 # save the image:
 fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 
-# save the image:
-fig.savefig(ensure_dir('{}.pdf'.format(savepath+'\\'+name)), format='pdf', dpi=300, bbox_inches='tight', pad_inches=0)
 
+# also convert to magnetic field, assuming the magnet was aligned (which it was not):
+Hz2TconvFac = 28.025e9
+grid_z_conv = np.copy(data)
+valid = np.logical_not(np.isnan(grid_z_conv)) # find valid data points i.e. no nans
+averageZ = np.average(grid_z_conv[valid])
+grid_z_conv -= averageZ
+grid_z_conv /= Hz2TconvFac # 28.025e9 Hz/T
+
+name = 'ODMR_ResF0_converted'
+unitZ           = 'T'
+scaleFactorZ    = 1e-6
+prefixZ         = 'u'
+plotrangeZ      = [-25e-6, 20e-6]
+
+# plot image again:
+fig = plt.figure(figsize=(10,6))
+ax  = fig.add_subplot(111)
+ax.set_title('{}, {}'.format(name, foldername))
+ax.set_xlabel('x [{}{}]'.format(prefixXY, unitXY))
+ax.set_ylabel('y [{}{}]'.format(prefixXY, unitXY))
+ax.set_aspect('equal')    # "scaling ratio" 1:1 to represent reality
+#ax.set_xlim( plotrangeXY[0, 0]/scaleFactorXY, plotrangeXY[0, 1]/scaleFactorXY )
+#ax.set_ylim( plotrangeXY[1, 0]/scaleFactorXY, plotrangeXY[1, 1]/scaleFactorXY )
+cp = ax.pcolormesh(
+        grid_x/scaleFactorXY,
+        grid_y/scaleFactorXY,
+        grid_z_conv/scaleFactorZ,
+        vmin = plotrangeZ[0]/scaleFactorZ,
+        vmax = plotrangeZ[1]/scaleFactorZ,
+        cmap='magma'
+        )
+cbar = fig.colorbar(cp)
+cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
+# save the image:
+fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 
 
 

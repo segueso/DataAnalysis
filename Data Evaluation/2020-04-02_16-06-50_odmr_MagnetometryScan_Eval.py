@@ -54,6 +54,12 @@ conversion2Volt = 1e6
 grid_x_full *= conversion2Volt
 grid_y_full *= conversion2Volt
 
+def getxyIndx(pos):
+    """return (idxX, idxY) index that is closest to the given position (x, y) in SI units"""
+    idxX = (np.abs(grid_x_full[:,0] - pos[0])).argmin()
+    idxY = (np.abs(grid_y_full[0,:] - pos[1])).argmin()
+    return (idxX, idxY)
+
 #######################
 # Resonance Frequency #
 #######################
@@ -64,7 +70,7 @@ name = 'ODMR_ResF0'
 unitZ           = 'Hz'
 scaleFactorZ    = 1e9
 prefixZ         = 'G'
-plotrangeZ      = [2.6454e9, 2.64660e9]
+plotrangeZ      = [2.6454e9, 2.6466e9]
 unitXY          = 'V'
 scaleFactorXY   = 1
 prefixXY        = ''
@@ -110,7 +116,7 @@ shiftlist = [-1.5025e6*2 for i in range(61)] + \
 grid_z_mod = np.copy(data)
 for i in range(len(pixellist)):
     grid_z_mod[pixellist[i][0],pixellist[i][1]] += shiftlist[i]
-    
+
 # plot image again:
 fig = plt.figure()
 ax  = fig.add_subplot(111)
@@ -126,12 +132,60 @@ cp = ax.pcolormesh(
         grid_z_mod/scaleFactorZ,
         vmin = plotrangeZ[0]/scaleFactorZ,
         vmax = plotrangeZ[1]/scaleFactorZ,
-        cmap='magma'
+        cmap=None
         )
 cbar = fig.colorbar(cp)
 cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 
 # save the image:
 fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+
+# from Inkscape matching of this scan to the next ones (see ErMnO3_35K_0p1Tfieldcooled.png in savepath) I find the following stretching:
+# first crop to valid region:
+grid_x_stretched = np.copy(grid_x_full)
+grid_y_stretched = np.copy(grid_y_full)
+cropXLim = getxyIndx((3.5, 0.6))[0]
+grid_x_stretched = grid_x_stretched[:cropXLim]
+grid_y_stretched = grid_y_stretched[:cropXLim]
+
+stretchingfactorX = 2.1
+grid_x_stretched *= stretchingfactorX
+
+# also convert to magnetic field, assuming the magnet was aligned (which it was not):
+Hz2TconvFac = 28.025e9
+grid_z_mod_conv = np.copy(data)
+grid_z_mod_conv = grid_z_mod_conv[:cropXLim]
+for i in range(len(pixellist)):
+    grid_z_mod_conv[pixellist[i][0],pixellist[i][1]] += shiftlist[i]
+valid = np.logical_not(np.isnan(grid_z_mod_conv)) # find valid data points i.e. no nans
+averageZ = np.average(grid_z_mod_conv[valid])
+grid_z_mod_conv -= averageZ
+grid_z_mod_conv /= Hz2TconvFac # 28.025e9 Hz/T
+
+name = 'ODMR_ResF0_stretched_converted'
+unitZ           = 'T'
+scaleFactorZ    = 1e-6
+prefixZ         = 'u'
+plotrangeZ      = [-25e-6, 20e-6]
+
+# plot image again:
+fig = plt.figure(figsize=(10,6))
+ax  = fig.add_subplot(111)
+ax.set_title('{}, {}'.format(name, foldername))
+ax.set_xlabel('x [{}{}]'.format(prefixXY, unitXY))
+ax.set_ylabel('y [{}{}]'.format(prefixXY, unitXY))
+ax.set_aspect('equal')    # "scaling ratio" 1:1 to represent reality
+#ax.set_xlim( plotrangeXY[0, 0]/scaleFactorXY, plotrangeXY[0, 1]/scaleFactorXY )
+#ax.set_ylim( plotrangeXY[1, 0]/scaleFactorXY, plotrangeXY[1, 1]/scaleFactorXY )
+cp = ax.pcolormesh(
+        grid_x_stretched/scaleFactorXY,
+        grid_y_stretched/scaleFactorXY,
+        grid_z_mod_conv/scaleFactorZ,
+        vmin = plotrangeZ[0]/scaleFactorZ,
+        vmax = plotrangeZ[1]/scaleFactorZ,
+        cmap='magma'
+        )
+cbar = fig.colorbar(cp)
+cbar.set_label('{}{}'.format(prefixZ, unitZ), rotation=90)
 # save the image:
-fig.savefig(ensure_dir('{}.pdf'.format(savepath+'\\'+name)), format='pdf', dpi=300, bbox_inches='tight', pad_inches=0)
+fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)

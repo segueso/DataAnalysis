@@ -1,0 +1,22 @@
+%Duration	Channel	Laser	Waveforms
+%Variable definitions
+$laserOnTime = 1.2u
+$laserWaitTime = 1.6u
+$mwWaitTime = 0.1u
+$mwAmp = 0.1
+
+$dfStart = -50e6
+$fStep = 5e6
+
+%Pulse sequence
+%ODMR
+$pulseLength	0	0	pulse($mwAmp, 0, [$dfStart:$fStep])
+$mwWaitTime	0	0	delay
+
+$laserOnTime	2	1	delay
+$laserWaitTime	0	0	delay
+
+
+%Reference
+$laserOnTime	1	1	delay
+$laserWaitTime	0	0	delay

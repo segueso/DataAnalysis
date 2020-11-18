@@ -1,0 +1,45 @@
+%Duration	Channel	Laser	Waveforms
+
+%Pulse sequence
+%Ramsey
+
+$laserOnTime = 1.2u
+$laserWaitTime = 1.6u
+
+$mwWaitTime = 0.1u
+
+$mwAmp = 0.3
+$tPiHalf = 24n
+$df = 0
+
+$t_start = 10n
+$tStep = 10n
+
+$phaseIncr = 90
+
+
+%signal x
+$tPiHalf			0	0	pulse($mwAmp, 0, $df)
+[$t_start:$tStep]	0	0	delay
+$tPiHalf			0	0	pulse($mwAmp, [0:$phaseIncr], $df)
+
+%readout
+$laserOnTime		1	1	delay
+$laserWaitTime		0	0	delay
+
+%signal -x
+$tPiHalf			0	0	pulse($mwAmp, 0, $df)
+[$t_start:$tStep]	0	0	delay
+$tPiHalf			0	0	pulse($mwAmp, [180:$phaseIncr], $df)
+$mwWaitTime			0	0	delay
+
+%readout
+$laserOnTime		2	1	delay
+$laserWaitTime		0	0	delay
+
+
+
+
+
+
+

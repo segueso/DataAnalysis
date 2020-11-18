@@ -1,0 +1,35 @@
+{# ---------------------------------------------------------------------------------------------------------------
+A sequence script (*.seqt) file is a jinjia template used by the wizard to generate a sequence (*.seq). The syntax
+is mostly the same as for sequence files. Additionally, the script allows templating variables which can then be 
+configured with the wizard in QS3. To use such a varable, write '{{variableName}}'.
+
+There are two options to customize you sequence beyond the settings that the wizard provides:
+	(a) Make use of the "Extra Options" box. Any parameter can be overwritten there, even those that are not
+		accessible on the GUI level.
+	(b) Customize the file below. The if cases distinguish between the drop-down menu options.
+The following parameters are used in Relaxation sequences:
+	- tStart: minimum evolution time before laser readout
+	- tStep: change in evolution time
+	- nSteps:  number of steps of the Relaxation sweep
+	- mwAmp: mwAmplitude of mw pulses
+	- logSampling: boolean, True (currently only log sampling possible)
+	- df: detuning of the microwave frequency
+	- integrationTime: Total duration of the experiment
+	- readoutTime: Duration of the readout and initialization pulse
+	- laserWaitTime: Time to wait after laser pulses
+-------------------------------------------------------------------------------------------------------------- #}
+
+- iterate 1:
+  - inline: |
+      500n	0	0	delay#01
+- iterate {{nSteps}}:
+  - inline: |
+{% for name, val in extraOptions.items() %}
+      ${{name}} = {{val}}
+{% endfor %}
+      $tStart = {{tStart}}
+      $tPi = {{tPi}}
+      $tStep = {{tStep}}
+      $mwAmp = {{mwAmp}}
+  - "evaluate relaxation(tStart={{tStart}}, tStep={{tStep}}, nSteps={{nSteps}}, logSampling={{logSampling}}, fitGuess={{fitGuess}}, fitBounds={{fitBounds}})":
+      - {{pulseFile}}

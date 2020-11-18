@@ -1,0 +1,39 @@
+%Duration	Channel	Laser	Waveforms
+
+%Pulse sequence
+%T1 relaxation
+
+$laserOnTime = 1.2u
+$laserWaitTime = 1.6u
+
+$tPi = 12n
+$df=0
+$mwAmp = 0.3
+
+% Reasonable starting values for logarithmic sampling
+$tStart = -18.42
+$tStep = 0.31
+
+
+
+% Signal ms=0
+$tPi	0	0	delay
+exp([$tStart:$tStep])	0	0	delay
+
+$laserOnTime	1	1	delay
+$laserWaitTime	0	0	delay
+
+
+% Signal ms=+-1
+$tPi	0	0	pulse($mwAmp, 0, $df)
+exp([$tStart:$tStep])	0	0	delay
+
+$laserOnTime	2	1	delay
+$laserWaitTime	0	0	delay
+
+
+
+
+
+
+

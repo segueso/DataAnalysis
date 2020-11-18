@@ -1,0 +1,20 @@
+%Duration	Channel	Laser	Waveforms
+%Variable definitions
+$switchingPeriod = 200u
+$mwAmp = 0.3
+%Pulse sequence
+%ODMR
+
+
+%Reference
+$switchingPeriod/2	1cw	1	delay#01
+%Signal
+$switchingPeriod/2	2cw	1	pulse($mwAmp)
+
+
+
+
+
+
+
+

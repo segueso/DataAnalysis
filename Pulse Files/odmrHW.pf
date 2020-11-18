@@ -1,0 +1,21 @@
+%Duration	Channel	Laser	Waveforms
+
+%Variable definitions
+$switchingPeriod = 200u
+$dfStart = -200u
+$fStep = 5u
+$mwAmp = 0.3
+
+%Pulse sequence
+%Reference
+$switchingPeriod/2	1cw	1	delay
+%Signal
+$switchingPeriod/2	2cw	1	pulse($mwAmp, 0, [$dfStart:$fStep])
+
+
+
+
+
+
+
+

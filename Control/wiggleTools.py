@@ -49,7 +49,7 @@ async def wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles=20, wiggleVelocity=N
     except CancelledError:
         logger.error('Wiggle-Tool: Task cancelled')
     finally:
-        if float(wiggleVelocity):
+        if wiggleVelocity is not None:
             microscope.xystage.setVelocity(defaultVelocity)
             logger.info('Wiggle-Tool: xystage velocity set to {:.3f} um/s'.format(microscope.xystage.velocity()/1e-6))
         microscope.xystage.releaseLock()
@@ -117,7 +117,7 @@ async def wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles=20
     except CancelledError:
         logger.error('Wiggle-Tool: Task cancelled')
     finally:
-        if float(wiggleVelocity):
+        if wiggleVelocity is not None:
             microscope.xystage.setVelocity(defaultVelocity)
             logger.info('Wiggle-Tool: xystage velocity set to {:.3f} um/s'.format(microscope.xystage.velocity()/1e-6))
         microscope.xystage.releaseLock()

@@ -25,7 +25,7 @@ async def wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles=20, wiggleVelocity=N
     except lock.LockError:
         logger.error('Wiggle-Tool: Failed to move the scanning tip - the component is busy or unavailable')
         return
-    if float(wiggleVelocity):
+    if wiggleVelocity is not None:
         defaultVelocity = microscope.xystage.velocity()
         microscope.xystage.setVelocity(float(wiggleVelocity))
         logger.info('Wiggle-Tool: xystage velocity set to {:.3f} um/s'.format(microscope.xystage.velocity()/1e-6))
@@ -96,7 +96,7 @@ async def wiggleToPoint(wiggleEnd, wiggleRadius, minPos, maxPos, wiggleCycles=20
     except lock.LockError:
         logger.error('Wiggle-Tool: Failed to move the scanning tip - the component is busy or unavailable')
         return
-    if float(wiggleVelocity):
+    if wiggleVelocity is not None:
         defaultVelocity = microscope.xystage.velocity()
         microscope.xystage.setVelocity(float(wiggleVelocity))
         logger.info('Wiggle-Tool: xystage velocity set to {:.3f} um/s'.format(microscope.xystage.velocity()/1e-6))

@@ -1,0 +1,139 @@
+from qs3.utils.async import Runner, Delay, CancelledError
+from qs3.utils import lock, logger
+import numpy as np
+
+stage = microscope.xystage.backend
+
+
+
+################
+# see also OneNote onenote:///C:\scratch\polybox%20Stefan%20Ernst\Microsoft%20OneNote\Stefan_Ernst_OneNote_LabBook_PhD\Setup%20Luca.one#Python&section-id={E0FCBC2F-E6B8-462A-9C0C-E8253CE52B09}&page-id={4AC94C32-1FC7-490D-BC5F-CC5B46021A92}&object-id={5466B3BB-DD7E-0628-1ED5-A7328BF170E7}&12
+##################
+
+
+v = stage._voltageInput(['dev1/ai4', 'dev1/ai5'], minVoltage=-10, maxVoltage=10, timeout=2.0)
+print(v.read())
+
+stage.readPosition()
+stage.name
+stage._voltVelocityX
+stage.velocity()
+stage.setVelocity(1e-6)
+stage.readPosition()
+stage.setPosition([0,0], blocking=False)
+stage.setPosition([1e-6,1e-6], blocking=True)
+stage.isMoving()
+stage.stopStage()
+stage.triggeredScan(1e-6, 1e-6, 5)
+
+linetrig = microscope.afmScanControl.trigger
+linetrig.parameterName
+linetrig.fire()
+
+# following does not work, need to initialize and lock and unlock the function...
+datacqu = microscope.afmScanControl.dataAcq
+datacqu.start(5, 2, waitForTrigger=True)
+linetrig.fire()
+datacqu.stop()
+print('data:\n {}'.format(datacqu.backend.read()))
+
+
+# Testing voltage ramp on DAQ output:
+linetrig = microscope.afmScanControl.trigger
+stage = microscope.xystage.backend
+import time
+def gettime(t0):
+	return time.time() - t0
+	
+print('pos: {}'.format(stage.readPosition()))
+stage.setPosition([1e-6,1e-6], blocking=True)
+print('moving: {}'.format(stage.isMoving()))
+print('pos: {}'.format(stage.readPosition()))
+stage.triggeredScan(1e-6, 1e-6, 5)
+t0=time.time()
+print('fire trigger: {}'.format(gettime(t0)))
+linetrig.fire()
+n=0
+while True:
+	if not stage.isMoving():
+		print('reached target: {}'.format(gettime(t0)))
+		break
+	n += 1
+	if n%1000 == 0:
+		print('pos: {}, time: {}'.format(stage.readPosition(), gettime(t0)))
+	time.sleep(0.001)
+
+
+
+##############################
+# Testing DAQ AI readout accuracy
+
+import numpy as np
+from qs3.utils import lock, logger
+stage = microscope.xystage.backend
+frontstage = microscope.xystage
+
+stage._readVoltage()
+print(stage._voltages)
+#stage.setPosition([0.5e-6,0.5e-6], blocking=False)
+frontstage.setPosition([0.5e-6,0.5e-6])
+
+frontstage.acquireLock()
+frontstage.setPositionBlocking([0.5e-6,0.5e-6])
+frontstage.releaseLock()
+DAQrate=4e5
+DAQsamples=100
+N=10
+posarrayX=np.zeros(N+1)
+posarrayY=np.zeros(N+1)
+posarrayX[N], posarrayY[N]=stage._voltages
+for i in range(N):
+    stage._readVoltage(rate=DAQrate, samples=DAQsamples)
+    posarrayX[i], posarrayY[i]=stage._voltages
+errarrayX=posarrayX-posarrayX[N]
+errarrayY=posarrayY-posarrayY[N]
+
+print("DAQ AO: {:.4f}V, {:.4f}V".format(posarrayX[N], posarrayY[N]))
+print("DAQ AI mean readout error in X: {:.2f}mV +- {:.2f}mV, max error in sample: {:.2f}mV".format(np.mean(errarrayX)*1e3, np.std(errarrayX)*1e3, np.max(errarrayX)*1e3))
+print("DAQ AI mean readout error in Y: {:.2f}mV +- {:.2f}mV, max error in sample: {:.2f}mV".format(np.mean(errarrayY)*1e3, np.std(errarrayY)*1e3, np.max(errarrayY)*1e3))
+print("Recorded with rate={:.1f}MHz and samples={:d} over {:d} measurements".format(DAQrate/1e6, DAQsamples, N))
+
+
+
+#####################################################
+# Make a jump and ignore voltage bounds !DANGEROUS!:
+# This might be nexessary when stage voltage is out of bounds.
+# ALL HERE IS IN VOLTS!!!
+
+stage = microscope.xystage.backend
+
+v = stage._voltageInput([stage.parameters['readX'].value(), stage.parameters['readY'].value()], minVoltage=-10, maxVoltage=10, timeout=2.0)
+start = v.read()
+print(start)
+
+target = [1,1]  # volts!
+
+stage._waveFormOutput = stage.ni.MultiChannelWaveformOut(
+                [stage.parameters['terminalX'].value(), stage.parameters['terminalY'].value()],
+                [np.array([start[0], target[0]]), np.array([start[1], target[1]])],
+                1e3,
+                limit=(-10, 10),
+                timeOut=2.0)
+
+#stage._waveFormOutput.start()
+
+microscope.xystage.sigNewPosition.emit(microscope.xystage.readPosition())
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -116,7 +116,7 @@ def curvefit(func, xdata, ydata, estims, fitflags, sigma=None, bounds=None):
 ################################################
 # Specify where the data is and where to save #
 ###############################################
-folderpath = r'P:\spin\NV projects\VarT NV setup\Measurement Data Backup\2020-09-25_C_and_Cts_vs_T\pulse experiments'
+folderpath = r'P:\02-ProjectsSetups\NV projects\VarT NV setup\Measurement Data Backup\2020-09-25_C_and_Cts_vs_T\pulse experiments'
 savepath = folderpath+'\\analysis'
 
 #######################
@@ -773,6 +773,25 @@ fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=3
 #del fig
 #plt.clf()
 
+name = 'countrate_vs_temperature_fm_sig'
+fig = plt.figure(figsize=(15,8))
+axes = fig.add_subplot(111)
+axes.plot(temperatures, sigCtsRatefm/1e3, linestyle='-',marker='None',label='f- sig order', color = 'lightblue')
+axes.plot(temperatures, sigCtsRatefm/1e3, linestyle='None',marker='.',label='f- sig', color = 'blue')
+for i in range(temperatures.size):
+    axes.text(temperatures[i], sigCtsRatefm[i]/1e3, str(i+1), color="black", fontsize=8)
+axes.legend()
+axes.set_title(name)
+axes.set_xlabel('temperature [K]')
+axes.set_ylabel('countrate [kcts/s]')
+axes.grid(True)
+axes.xaxis.set_ticks(np.arange(20,300,20))
+axes.yaxis.set_ticks(np.arange(20,43,2))
+# save the image:
+fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#del fig
+#plt.clf()
+
 name = 'fwhm_vs_temperature'
 fig = plt.figure()
 axes = fig.add_subplot(111)
@@ -927,43 +946,6 @@ fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=3
 ## Histograms ####################
 ##################################
 # plot histogram data of one pulsed odmr:
-key = '35.2K'
-name = 'pulse_histogram_odmr_onvsoffRes_'+key
-fileVectorData = h5py.File(folderpath+'\\'+loadDictpODMRfm[key]+'\\seq0\\'+'histogram.h5', 'r')
-histo = fileVectorData['data'][0,0,:]
-histotimes = np.arange(0,histo.size)*10e-9 # the DAQ samples with 100MHz, thus each pixel is 10ns.
-fileVectorData = h5py.File(folderpath+'\\'+loadDictpODMRfm[key]+'\\seq0\\eval\\'+'odmr.h5', 'r')
-vectorData = fileVectorData['data']
-freqs = vectorData['frequency'][0,0]
-file = h5py.File(folderpath+'\\'+loadDictpODMRfm[key]+'\\'+'scalarData.h5', 'r')
-scalarData = file['data']
-resFreq = scalarData['odmr:resonanceFrequency0'][0,0]
-fig = plt.figure()
-axes = fig.add_subplot(111)
-#idxRange = [getIndx(5.5e-6, histotimes), getIndx(7.5e-6, histotimes)] # between 5.5us and 7.5us
-pulseNbrList = [1, getIndx(resFreq, freqs)] # range from 0 to (excluding) freqs.size
-pulseDuration = histotimes[-1]/freqs.size
-for pulseNbr in pulseNbrList:
-    startIdx = getIndx(pulseDuration*pulseNbr, histotimes)
-    endIdx = getIndx(pulseDuration*(pulseNbr + 1), histotimes)
-    idxRange = [startIdx, endIdx]    
-    thisPulsetimes = histotimes[idxRange[0]:idxRange[1]]
-    thisPulseHisto = histo[idxRange[0]:idxRange[1]]
-    t0 = thisPulsetimes[np.argmax(thisPulseHisto > 3*thisPulseHisto[0])]
-    axes.plot(
-            thisPulsetimes*1e9 - t0*1e9,
-            thisPulseHisto/1e3,
-            label='f- freq={} GHz'.format(freqs[pulseNbr]/1e9))
-axes.legend()
-axes.set_title(name)
-axes.set_xlabel('time - t0 [ns]')
-axes.set_ylabel('counts [kcts]')
-axes.grid(True)
-# save the image:
-fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
-#del fig
-#plt.clf()
-
 key = '294.3K'
 name = 'pulse_histogram_odmr_onvsoffRes_'+key
 fileVectorData = h5py.File(folderpath+'\\'+loadDictpODMRfm[key]+'\\seq0\\'+'histogram.h5', 'r')
@@ -975,7 +957,7 @@ freqs = vectorData['frequency'][0,0]
 file = h5py.File(folderpath+'\\'+loadDictpODMRfm[key]+'\\'+'scalarData.h5', 'r')
 scalarData = file['data']
 resFreq = scalarData['odmr:resonanceFrequency0'][0,0]
-fig = plt.figure()
+fig = plt.figure(figsize=(5,6.5))
 axes = fig.add_subplot(111)
 #idxRange = [getIndx(5.5e-6, histotimes), getIndx(7.5e-6, histotimes)] # between 5.5us and 7.5us
 pulseNbrList = [1, getIndx(resFreq, freqs)] # range from 0 to (excluding) freqs.size
@@ -995,12 +977,13 @@ axes.legend()
 axes.set_title(name)
 axes.set_xlabel('time - t0 [ns]')
 axes.set_ylabel('counts [kcts]')
+axes.set_xlim(-500,1600)
+axes.set_ylim(-0.1,9.5)
 axes.grid(True)
 # save the image:
 fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 #del fig
 #plt.clf()
-
 
 # plot histogram data of several odmrs
 #keyList = ['36.7K', '133.6K']
@@ -1379,7 +1362,57 @@ fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=3
 #del fig
 #plt.clf()
 
-
+# fit with function from Robledo2011:
+name = 'SSL_30nsInt_fit'
+kB = 8.6173e-5  # Boltzman constant, unit: eV/K
+def lifetimeBoseEinsteinFunc(T, tau0, DeltaE):
+    return tau0*( 1 - np.exp(-DeltaE/(kB*T) ) )
+lifetimeBoseEinsteinFunc = np.vectorize(lifetimeBoseEinsteinFunc) # this is required to tell numpy that the function f acts element vise, not with x as the whole array upon f(xarray, ...)
+# fit parameter estimates:
+tau0_est   = 371e-9  # s
+DeltaE_est = 16.6e-3  # eV
+paramsEstim = np.array([tau0_est, DeltaE_est])
+paramsFitFlags = [True, True]
+paramsNames = ('tau0', 'DeltaE')
+# set fit parameter bounds:
+paramsLowBound = np.array([-np.inf, -np.inf])
+paramsUpBound = np.array([+np.inf, +np.inf])
+paramsBounds = (paramsLowBound, paramsUpBound)
+fitparams, fiterrs = curvefit(lifetimeBoseEinsteinFunc,
+                              tempFits,
+                              tauFits,
+                              paramsEstim,
+                              paramsFitFlags,
+                              bounds=paramsBounds
+                              )
+fig = plt.figure()
+axes = fig.add_subplot(111)
+axes.set_xscale("log", nonposx='mask')
+axes.errorbar(        
+        tempFits,
+        tauFits*1e9,
+        yerr = tauFitErrs*1e9, label='tau',
+        linestyle='', marker='o', ecolor = 'red', barsabove = True)
+axes.plot(tempFits, lifetimeBoseEinsteinFunc(tempFits, *paramsEstim)*1e9, linestyle='-', color='gray',
+          label='Robledo2011')
+axes.plot(tempFits, lifetimeBoseEinsteinFunc(tempFits, *fitparams)*1e9, linestyle='-',
+          label='Fit:\n{} = {:.0f}+/-{:.0f} ns\n{} = {:.0f}+/-{:.0f} meV'.format(
+                  paramsNames[0], fitparams[0]*1e9, fiterrs[0]*1e9,
+                  paramsNames[1], fitparams[1]*1e3, fiterrs[1]*1e3)
+          )
+axes.set_title(name)
+axes.set_ylabel('shelving state lifetime tau [ns]')
+axes.set_xlabel('temperature [K]')
+xticksLocs = [40,50,60,70,80,100,200,300]
+axes.set_xticks(xticksLocs)
+axes.set_xticklabels(xticksLocs)
+#axes.xaxis.set_ticks(np.array([40,50,80,100,200,300]))
+axes.legend()
+axes.grid(True)
+# save the image:
+fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#del fig
+#plt.clf()
 
 
 

@@ -123,7 +123,7 @@ savepath = folderpath+'\\analysis'
 # Where is which data #
 #######################
 
-# Still not here: regular rabis, ramsey, longer pi pulse pODMR, other laser power pODMR
+# Still not here: regular rabis, ramsey, longer pi pulse pODMR, other laser power pODMR at 34K, 
 
 loadDictpODMRfm = {
         '36.7K':'2020-09-25_17-09-11_odmr.seq',
@@ -495,11 +495,33 @@ associatedDict = {
         '295.1K':295.1,
         }
 odmrIntegrationTime = 400 # 400 seconds for all pulsed odmr runs.
-# see 20200925_CandCts_vs_T_SF12-16.pptx:
+# see 20200925_CandCts_vs_T_SF12-16.pptx in Setup Screenshots folder:
 t_int = 250e-9 # histogram integration time is set to 250ns, and starts 430ns after laser trigger.
 histogramOffset = 430e-9  # we used 430ns offset in the QS3 settings for all measurements done here.
 
-
+loadDictLaserPowerTroom = { # all taken at 294.7K on the f- peak (pODMR), almost ambient pressure.
+        '236uW':'2021-01-15_11-45-59_odmr.seq',  # usual: laserOnTime=1.2us, refDelay = 0.6u, 400s integration
+        '12.4uW':'2021-01-15_15-00-30_odmr.seq',  # long: laserOnTime=4us, refDelay = 3.4u, 673s integration
+        '24.5uW':'2021-01-15_15-56-07_odmr.seq',  # long: laserOnTime=4us, refDelay = 3.4u, 673s integration
+        '62.5uW':'2021-01-15_16-38-24_odmr.seq',  # long: laserOnTime=4us, refDelay = 3.4u, 673s integration
+        '4.9uW':'2021-01-15_18-06-34_odmr.seq',  # long: laserOnTime=4us, refDelay = 3.4u, 673s integration
+        '544uW':'2021-01-15_19-25-20_odmr.seq',  # usual: laserOnTime=1.2us, refDelay = 0.6u, 400s integration
+        '869uW':'2021-01-15_19-46-53_odmr.seq',  # usual: laserOnTime=1.2us, refDelay = 0.6u, 400s integration
+        '979uW':'2021-01-15_20-17-31_odmr.seq',  # usual: laserOnTime=1.2us, refDelay = 0.6u, 400s integration
+        '420uW':'2021-01-15_20-46-02_odmr.seq',  # usual: laserOnTime=1.2us, refDelay = 0.6u, 400s integration
+        }
+associatedDictLaserPowerTroom = {
+        '236uW':236e-6,
+        '12.4uW':12.4e-6,
+        '24.5uW':24.5e-6,
+        '62.5uW':62.5e-6,
+        '4.9uW':4.9e-6,
+        '544uW':544e-6,
+        '869uW':869e-6,
+        '979uW':979e-6,
+        '420uW':420e-6,
+        }
+laserPowerTroomRepetitions = 1.213e6 # This gives how often the sequence was repeated. Calculated from Integration Time (400s, 673s) over sequence length (330.120us, 554.120us). Deviation from actual value <0.2%.
 
 ###############
 # Note: to properly evaluate this data, one has to fit sinc or gaussian profiles to the vectorData.
@@ -507,7 +529,7 @@ histogramOffset = 430e-9  # we used 430ns offset in the QS3 settings for all mea
 # 1. make a fourier transform of a square pulse with 1us duration (be sure you understand the spectral witdh correctly). Does the observed width of the data match the sinc width?
 # 2. if it matches, fit sincs (understand what the fit function looks like - real, not complex...?). If it is narrower, then fit gaussians and check whether they match better.
 # Also consider to recalculate the contrast. In the data, this is done by taking the max pixel in the ref trace, going 2 sigma=sqrt(max) down, and averaging over all counts in this window:
-# from our odmrevaluator:
+# from our odmrevaluator in QS3:
 #ref = self.spectrum.rawData['ref']
 #sig = self.spectrum.rawData['sig']
 #sigmax = np.max(sig)
@@ -596,7 +618,7 @@ for key in associatedDict.keys():
     ref = vectorData['ref'][0,0]
     sigmax = np.max(sig)
     sigOffResAvg = np.average(sig[(sigmax - 2*np.sqrt(sigmax)) < sig])
-    sigCtsRate = sigOffResAvg*np.size(sig)/odmrIntegrationTime # signal counts/s off-rensoncance. This gives (up to duty cycle factor) luminescence in first tIntSig seconds of laser excitation.
+    sigCtsRate = sigOffResAvg*np.size(sig)/odmrIntegrationTime # signal counts/s off-rensoncance. This gives (up to duty cycle factor) luminescence in first t_int seconds of laser excitation.
     refCtsRate = np.average(ref)*np.size(ref)/odmrIntegrationTime # reference counts/s. This gives (up to duty cycle factor) luminescence in laser excitation steady state.
     sigCtsRatefm.append(sigCtsRate)
     refCtsRatefm.append(refCtsRate)
@@ -621,7 +643,7 @@ for key in associatedDict.keys():
     ref = vectorData['ref'][0,0]
     sigmax = np.max(sig)
     sigOffResAvg = np.average(sig[(sigmax - 2*np.sqrt(sigmax)) < sig])
-    sigCtsRate = sigOffResAvg*np.size(sig)/odmrIntegrationTime # signal counts/s off-rensoncance. This gives (up to duty cycle factor) luminescence in first tIntSig seconds of laser excitation.
+    sigCtsRate = sigOffResAvg*np.size(sig)/odmrIntegrationTime # signal counts/s off-rensoncance. This gives (up to duty cycle factor) luminescence in first t_int seconds of laser excitation.
     refCtsRate = np.average(ref)*np.size(ref)/odmrIntegrationTime # reference counts/s. This gives (up to duty cycle factor) luminescence in laser excitation steady state.
     sigCtsRatefp.append(sigCtsRate)
     refCtsRatefp.append(refCtsRate)
@@ -1422,25 +1444,66 @@ fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=3
 
 
 
+##################################
+## Saturation Curve ##############
+##################################
+# Evaluate data for 'LaserPowerTroom'.
 
+# Load counts off-resonance, convert to countrate, and plot vs laser power.
+laserPowersTroom = []
+refCountRateTroom = []
+sigCountRateTroom = []
+for key in associatedDictLaserPowerTroom.keys():
+    fileVectorData = h5py.File(folderpath+'\\'+loadDictLaserPowerTroom[key]+'\\seq0\\eval\\'+'odmr.h5', 'r')
+    vectorData = fileVectorData['data']
+    sig = vectorData['sig'][0,0]
+    ref = vectorData['ref'][0,0]
+    sigmax = np.max(sig)
+    sigOffResAvg = np.average(sig[(sigmax - 2*np.sqrt(sigmax)) < sig])
+    sigCtsRate = sigOffResAvg/(t_int * laserPowerTroomRepetitions) # signal counts/s off-rensoncance. This gives luminescence in first t_int seconds of laser excitation.
+    refCtsRate = np.average(ref)/(t_int * laserPowerTroomRepetitions) # reference counts/s. This gives luminescence in laser excitation steady state.
+    sigCountRateTroom.append(sigCtsRate)
+    refCountRateTroom.append(refCtsRate)
+    laserPowersTroom.append(associatedDictLaserPowerTroom[key])
+laserPowersTroom = np.sort(laserPowersTroom)
+refCountRateTroom = np.sort(refCountRateTroom)
+sigCountRateTroom = np.sort(sigCountRateTroom)
 
+# compare with data taken at same temperature before:
+keyList = [
+        '295.1K',
+        '294.3K',
+        ]
+refCountRateTroom_compare = []
+sigCountRateTroom_compare = []
+for key in keyList:
+    fileVectorData = h5py.File(folderpath+'\\'+loadDictpODMRfm[key]+'\\seq0\\eval\\'+'odmr.h5', 'r')
+    vectorData = fileVectorData['data']
+    sig = vectorData['sig'][0,0]
+    ref = vectorData['ref'][0,0]
+    sigmax = np.max(sig)
+    sigOffResAvg = np.average(sig[(sigmax - 2*np.sqrt(sigmax)) < sig])
+    sigCtsRate = sigOffResAvg/(t_int * laserPowerTroomRepetitions) # signal counts/s off-rensoncance. This gives luminescence in first t_int seconds of laser excitation.
+    refCtsRate = np.average(ref)/(t_int * laserPowerTroomRepetitions) # reference counts/s. This gives luminescence in laser excitation steady state.
+    sigCountRateTroom_compare.append(sigCtsRate)
+    refCountRateTroom_compare.append(refCtsRate)
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+name = 'countrate_vs_laserpower_Troom'
+fig = plt.figure(figsize=(15,8))
+axes = fig.add_subplot(111)
+axes.plot(laserPowersTroom*1e6, refCountRateTroom/1e3, linestyle='-',marker='o',label='ref', color = 'blue')
+axes.plot(laserPowersTroom*1e6, sigCountRateTroom/1e3, linestyle='',marker='.',label='sig', color = 'gray')
+for i, key in enumerate(keyList):
+    axes.axhline(refCountRateTroom_compare[i]/1e3, label=key, color = 'black')
+axes.legend()
+axes.set_title(name)
+axes.set_xlabel('laser power [uW]')
+axes.set_ylabel('countrate [kcts/s]')
+axes.grid(True)
+# save the image:
+fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#del fig
+#plt.clf()
 
 
 

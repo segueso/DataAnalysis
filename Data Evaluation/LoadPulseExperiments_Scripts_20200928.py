@@ -498,6 +498,8 @@ odmrIntegrationTime = 400 # 400 seconds for all pulsed odmr runs.
 # see 20200925_CandCts_vs_T_SF12-16.pptx in Setup Screenshots folder:
 t_int = 250e-9 # histogram integration time is set to 250ns, and starts 430ns after laser trigger.
 histogramOffset = 430e-9  # we used 430ns offset in the QS3 settings for all measurements done here.
+odmrSequenceLength = 336120e-9 # 0.00033612 seconds for all pulsed odmr runs. Find from last element in histotimes +10ns.
+odmrSequenceRepetitions = int(np.ceil(odmrIntegrationTime/odmrSequenceLength)) # number of pulse sequences that fit into the integration time.
 
 loadDictLaserPowerTroom = { # all taken at 294.7K on the f- peak (pODMR), almost ambient pressure.
         '236uW':'2021-01-15_11-45-59_odmr.seq',  # usual: laserOnTime=1.2us, refDelay = 0.6u, 400s integration
@@ -618,8 +620,8 @@ for key in associatedDict.keys():
     ref = vectorData['ref'][0,0]
     sigmax = np.max(sig)
     sigOffResAvg = np.average(sig[(sigmax - 2*np.sqrt(sigmax)) < sig])
-    sigCtsRate = sigOffResAvg*np.size(sig)/odmrIntegrationTime # signal counts/s off-rensoncance. This gives (up to duty cycle factor) luminescence in first t_int seconds of laser excitation.
-    refCtsRate = np.average(ref)*np.size(ref)/odmrIntegrationTime # reference counts/s. This gives (up to duty cycle factor) luminescence in laser excitation steady state.
+    sigCtsRate = sigOffResAvg/t_int/odmrSequenceRepetitions # signal counts/s off-rensoncance. This gives average luminescence ('PL') in first t_int seconds of laser excitation.
+    refCtsRate = np.average(ref)/t_int/odmrSequenceRepetitions # reference counts/s. This gives luminescence ('PL') in laser excitation steady state.
     sigCtsRatefm.append(sigCtsRate)
     refCtsRatefm.append(refCtsRate)
     
@@ -643,8 +645,8 @@ for key in associatedDict.keys():
     ref = vectorData['ref'][0,0]
     sigmax = np.max(sig)
     sigOffResAvg = np.average(sig[(sigmax - 2*np.sqrt(sigmax)) < sig])
-    sigCtsRate = sigOffResAvg*np.size(sig)/odmrIntegrationTime # signal counts/s off-rensoncance. This gives (up to duty cycle factor) luminescence in first t_int seconds of laser excitation.
-    refCtsRate = np.average(ref)*np.size(ref)/odmrIntegrationTime # reference counts/s. This gives (up to duty cycle factor) luminescence in laser excitation steady state.
+    sigCtsRate = sigOffResAvg/t_int/odmrSequenceRepetitions # signal counts/s off-rensoncance. This gives average luminescence ('PL') in first t_int seconds of laser excitation.
+    refCtsRate = np.average(ref)/t_int/odmrSequenceRepetitions # reference counts/s. This gives luminescence ('PL') in laser excitation steady state.
     sigCtsRatefp.append(sigCtsRate)
     refCtsRatefp.append(refCtsRate)
     
@@ -789,7 +791,7 @@ axes.set_xlabel('temperature [K]')
 axes.set_ylabel('countrate [kcts/s]')
 axes.grid(True)
 axes.xaxis.set_ticks(np.arange(20,300,20))
-axes.yaxis.set_ticks(np.arange(12,43,2))
+axes.yaxis.set_ticks(np.arange(200,750,50))
 # save the image:
 fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 #del fig
@@ -808,7 +810,7 @@ axes.set_xlabel('temperature [K]')
 axes.set_ylabel('countrate [kcts/s]')
 axes.grid(True)
 axes.xaxis.set_ticks(np.arange(20,300,20))
-axes.yaxis.set_ticks(np.arange(20,43,2))
+axes.yaxis.set_ticks(np.arange(300,750,50))
 # save the image:
 fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 #del fig

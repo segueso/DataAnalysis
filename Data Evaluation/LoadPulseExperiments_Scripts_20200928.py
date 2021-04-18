@@ -810,7 +810,26 @@ axes.set_xlabel('temperature [K]')
 axes.set_ylabel('countrate [kcts/s]')
 axes.grid(True)
 axes.xaxis.set_ticks(np.arange(20,300,20))
-axes.yaxis.set_ticks(np.arange(300,750,50))
+axes.yaxis.set_ticks(np.arange(340,700,50))
+# save the image:
+fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
+#del fig
+#plt.clf()
+
+name = 'countrate_vs_temperature_fm_ref'
+fig = plt.figure(figsize=(15,8))
+axes = fig.add_subplot(111)
+axes.plot(temperatures, refCtsRatefm/1e3, linestyle='-',marker='None',label='f- ref order', color = 'lightblue')
+axes.plot(temperatures, refCtsRatefm/1e3, linestyle='None',marker='.',label='f- ref', color = 'blue')
+for i in range(temperatures.size):
+    axes.text(temperatures[i], refCtsRatefm[i]/1e3, str(i+1), color="black", fontsize=8)
+axes.legend()
+axes.set_title(name)
+axes.set_xlabel('temperature [K]')
+axes.set_ylabel('countrate [kcts/s]')
+axes.grid(True)
+axes.xaxis.set_ticks(np.arange(20,300,20))
+axes.yaxis.set_ticks(np.arange(200,600,50))
 # save the image:
 fig.savefig(ensure_dir('{}.png'.format(savepath+'\\'+name)), format='png', dpi=300, bbox_inches='tight', pad_inches=0)
 #del fig

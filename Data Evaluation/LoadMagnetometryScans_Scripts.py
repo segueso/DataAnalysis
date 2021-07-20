@@ -3,7 +3,9 @@ import json
 import os
 import numpy as np
 import matplotlib.pyplot as plt
-from scipy.optimize import curve_fit
+
+# in C:\\scratch\\VarT NV scripts\\Data Evaluation 
+from fitting import *
 
 # set plot appearance parameters:
 #plt.rc('font', family='arial', size=12)	# change global(!) font for plotting
@@ -32,73 +34,73 @@ def weighted_avg_and_std(values, errors):
     stderr = np.sqrt(1/np.sum(1/errors[valid]**2))
     return (average, stderr)
 
-########################################################
-# Curve fitting routine that supports fixed parameters #
-########################################################
-def curvefit(func, xdata, ydata, estims, fitflags, sigma=None, bounds=None):
-    """
-    Curve fitting routine that supports fixed parameters.
-    Based on scipy.optimize.curve_fit, for more Details see there.
+# ########################################################
+# # Curve fitting routine that supports fixed parameters #
+# ########################################################
+# def curvefit(func, xdata, ydata, estims, fitflags, sigma=None, bounds=None):
+#     """
+#     Curve fitting routine that supports fixed parameters.
+#     Based on scipy.optimize.curve_fit, for more Details see there.
     
-    Parameters
-    ----------
-    func : model function used for fit. Takes x as first argument, then all N ordered parameters.
-    xdata : xdata to fit to. 1D numpy array.
-    ydata : ydata to fit to. 1D numpy array.
-    estims : estimates/fixed parameter values. 1D numpy array of length N.
-    fitflags : set which parameters are fitted/fix. list of length N with bool-type elements.
-    sigma : errors on ydata. 1D numpy array. Optional.
-    bounds : bounds within which fit routine optimizes. tuple of two 1D numpy arrays of length N. Optional.
+#     Parameters
+#     ----------
+#     func : model function used for fit. Takes x as first argument, then all N ordered parameters.
+#     xdata : xdata to fit to. 1D numpy array.
+#     ydata : ydata to fit to. 1D numpy array.
+#     estims : estimates/fixed parameter values. 1D numpy array of length N.
+#     fitflags : set which parameters are fitted/fix. list of length N with bool-type elements.
+#     sigma : errors on ydata. 1D numpy array. Optional.
+#     bounds : bounds within which fit routine optimizes. tuple of two 1D numpy arrays of length N. Optional.
 
-    Returns
-    -------
-    fullParams : full set of parameters that func takes, composed of fitted and fixed. tuple of length N.
-    fullParams_err : sigmas corresponding to fullParams, fixed ones have value 0. tuple of length N.
-    """
-    if not True in fitflags:
-        return estims, np.zeros(len(fitflags))
-    fitParamsEstim = []
-    for i in range(len(fitflags)):
-        if fitflags[i]:
-            fitParamsEstim.append(estims[i])
-    fitParamBounds = [np.array([]), np.array([])]
-    if type(bounds) == type(None):
-        fitParamBounds = [-np.inf, np.inf]
-    else:
-        for i in range(len(fitflags)):
-            if fitflags[i]:
-                fitParamBounds[0] = np.append(fitParamBounds[0], bounds[0][i])
-                fitParamBounds[1] = np.append(fitParamBounds[1], bounds[1][i])
-    if type(sigma) == type(None):
-        absolute_sigma = False
-    else:
-        absolute_sigma = True
-    def makeFullParams(fitparams, flags=fitflags, est=estims):
-        params = []
-        fitidx = 0
-        for i in range(len(flags)):
-            if flags[i]:
-                params.append(fitparams[fitidx])
-                fitidx += 1
-            else:
-                params.append(est[i])
-        return tuple(params)
-    func = np.vectorize(func)  # this is required to tell numpy that the function f acts element vise, not with x as the whole array upon f(xarray, ...)
-    fitfunc = lambda x, *fitParams: func(x, *makeFullParams(fitParams))
-        # todo: is it wise to use lambda here? Does it alos work with usual defenitions?
-    # todo: maybe use x_scale =... keyword to scale by estimates. See https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.least_squares.html#scipy.optimize.least_squares
-    fitoptimal, covariance = curve_fit(fitfunc,
-                                       xdata,
-                                       ydata,
-                                       sigma=sigma,
-                                       p0=fitParamsEstim,
-                                       absolute_sigma=absolute_sigma, # https://stackoverflow.com/questions/31704940/using-the-absolute-sigma-parameter-in-scipy-optimize-curve-fit
-                                       bounds=fitParamBounds
-                                       )
-    fiterr = np.sqrt(np.diag(covariance))
-    fullParams = makeFullParams(fitoptimal, flags=fitflags, est=estims)
-    fullParams_err = makeFullParams(fiterr, flags=fitflags, est=np.zeros(len(fitflags)))
-    return fullParams, fullParams_err
+#     Returns
+#     -------
+#     fullParams : full set of parameters that func takes, composed of fitted and fixed. tuple of length N.
+#     fullParams_err : sigmas corresponding to fullParams, fixed ones have value 0. tuple of length N.
+#     """
+#     if not True in fitflags:
+#         return estims, np.zeros(len(fitflags))
+#     fitParamsEstim = []
+#     for i in range(len(fitflags)):
+#         if fitflags[i]:
+#             fitParamsEstim.append(estims[i])
+#     fitParamBounds = [np.array([]), np.array([])]
+#     if type(bounds) == type(None):
+#         fitParamBounds = [-np.inf, np.inf]
+#     else:
+#         for i in range(len(fitflags)):
+#             if fitflags[i]:
+#                 fitParamBounds[0] = np.append(fitParamBounds[0], bounds[0][i])
+#                 fitParamBounds[1] = np.append(fitParamBounds[1], bounds[1][i])
+#     if type(sigma) == type(None):
+#         absolute_sigma = False
+#     else:
+#         absolute_sigma = True
+#     def makeFullParams(fitparams, flags=fitflags, est=estims):
+#         params = []
+#         fitidx = 0
+#         for i in range(len(flags)):
+#             if flags[i]:
+#                 params.append(fitparams[fitidx])
+#                 fitidx += 1
+#             else:
+#                 params.append(est[i])
+#         return tuple(params)
+#     func = np.vectorize(func)  # this is required to tell numpy that the function f acts element vise, not with x as the whole array upon f(xarray, ...)
+#     fitfunc = lambda x, *fitParams: func(x, *makeFullParams(fitParams))
+#         # todo: is it wise to use lambda here? Does it alos work with usual defenitions?
+#     # todo: maybe use x_scale =... keyword to scale by estimates. See https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.least_squares.html#scipy.optimize.least_squares
+#     fitoptimal, covariance = curve_fit(fitfunc,
+#                                        xdata,
+#                                        ydata,
+#                                        sigma=sigma,
+#                                        p0=fitParamsEstim,
+#                                        absolute_sigma=absolute_sigma, # https://stackoverflow.com/questions/31704940/using-the-absolute-sigma-parameter-in-scipy-optimize-curve-fit
+#                                        bounds=fitParamBounds
+#                                        )
+#     fiterr = np.sqrt(np.diag(covariance))
+#     fullParams = makeFullParams(fitoptimal, flags=fitflags, est=estims)
+#     fullParams_err = makeFullParams(fiterr, flags=fitflags, est=np.zeros(len(fitflags)))
+#     return fullParams, fullParams_err
 
 
 ############################################################################

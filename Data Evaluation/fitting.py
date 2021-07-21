@@ -76,7 +76,7 @@ def curvefit(func, xdata, ydata, estims, fitflags, sigma=None, bounds=None, **kw
             fitParamEstim.append(estims[i])
     
     fitParamBounds = [np.array([]), np.array([])]
-    if type(bounds) == type(None):
+    if bounds is None:
         fitParamBounds = [-np.inf, np.inf]
     else:
         for i in range(len(fitflags)):
@@ -84,18 +84,21 @@ def curvefit(func, xdata, ydata, estims, fitflags, sigma=None, bounds=None, **kw
                 fitParamBounds[0] = np.append(fitParamBounds[0], bounds[0][i])
                 fitParamBounds[1] = np.append(fitParamBounds[1], bounds[1][i])
     
-    if type(sigma) == type(None):
+    if sigma is None:
         absolute_sigma = False
     else:
         absolute_sigma = True
     
     if 'x_scale' in kwargs.keys():
-        if kwargs['x_scale'] != 'jac' and kwargs['x_scale'] != 1.0:
-            fitx_scale = []
-            for i in range(len(fitflags)):
-                if fitflags[i]:
-                    fitx_scale.append(kwargs['x_scale'][i])
-            kwargs['x_scale'] = fitx_scale
+        if type(kwargs['x_scale']) != type('jac'):
+            try:
+                fitx_scale = []
+                for i in range(len(fitflags)):
+                    if fitflags[i]:
+                        fitx_scale.append(kwargs['x_scale'][i])
+                kwargs['x_scale'] = fitx_scale
+            except TypeError:
+                pass # x_scale = 1.0
     if 'diag' in kwargs.keys():
         fitdiag = []
         for i in range(len(fitflags)):
@@ -103,7 +106,7 @@ def curvefit(func, xdata, ydata, estims, fitflags, sigma=None, bounds=None, **kw
                 fitdiag.append(kwargs['diag'][i])
         kwargs['diag'] = fitdiag
     if 'diff_step' in kwargs.keys():
-        if kwargs['diff_step'] != None:
+        if kwargs['diff_step'] is not None:
             fitdiff_step = []
             for i in range(len(fitflags)):
                 if fitflags[i]:
@@ -251,18 +254,18 @@ def simultaneouscurvefit(funcs, xdata, ydata, estims, fitflags, paramNames,
         Corresponding to ydata.
     ydata : list of arrays (size N), length M
         Corresponding to xdata.
-    estims : list of lists (length K_i), length N
+    estims : list of lists (length K_i), length M
         estims[i] contains the list of estimated parameters for funcs[i].
-    fitflags : list of lists (length K_i), length N
+    fitflags : list of lists (length K_i), length M
         fitflags[i] contains the fit flags for the parameters estims[i]. A flag is True if the
         parameter is fitted and False, if it is kept konstant at the estimated parameter value.
         More, see curvefit() above.
-    paramNames : list of lists (length K_i), length N
+    paramNames : list of lists (length K_i), length M
         paramNames[i] contains the list of names of the parameters of funcs[i]. The name of a
         parameter is used to control the simultaneousness of the fit. Parameter with same name
         of different functions are fitted simultaneously. Unless fitflags fixes some of them. Then,
         only those with fitflags True are fitted simultaneously.
-    bounds : 2-tuple of list (length N) of lists (length K_i)
+    bounds : 2-tuple of list (length M) of lists (length K_i)
         Upper and lower bounds on the parameters. No bounds (Default) and bounds change the type of
         minimization algorithm ('method' optional argument) that is used.
     sigma : list of arrays (size N), length M
@@ -316,11 +319,15 @@ def simultaneouscurvefit(funcs, xdata, ydata, estims, fitflags, paramNames,
     # prepare possible kwargs to least_squares:
     x_scaleArray = False
     if 'x_scale' in kwargs.keys():
-        if kwargs['x_scale'] != 'jac' and kwargs['x_scale'] != 1.0:
-            x_scaleArray = True
+        if type(kwargs['x_scale']) != type('jac'):
+            try:
+                kwargs['x_scale'][0] # test whether array, list, tuple,... type
+                x_scaleArray = True
+            except TypeError:
+                pass # x_scale = 1.0
     diff_stepArray = False
     if 'diff_step' in kwargs.keys():
-        if kwargs['diff_step'] != None:
+        if kwargs['diff_step'] is not None:
             diff_stepArray = True
     
     # create 1D lists for the actual fit paramters:

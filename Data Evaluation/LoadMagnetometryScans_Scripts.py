@@ -1,38 +1,38 @@
 import h5py
 import json
-import os
 import numpy as np
 import matplotlib.pyplot as plt
 
 # in C:\\scratch\\VarT NV scripts\\Data Evaluation 
 from fitting import *
+from auxRoutines import *
 
 # set plot appearance parameters:
 #plt.rc('font', family='arial', size=12)	# change global(!) font for plotting
 
-def ensure_dir(file_path):
-    """If a file is to be saved to file_path, this function
-    ensures that the folder specified in this path exists or
-    is created if it does not. The valide file_path is returned.
-    """
-    directory = os.path.dirname(file_path)
-    if not os.path.exists(directory):
-        os.makedirs(directory)
-    return file_path
+# def ensure_dir(file_path):
+#     """If a file is to be saved to file_path, this function
+#     ensures that the folder specified in this path exists or
+#     is created if it does not. The valide file_path is returned.
+#     """
+#     directory = os.path.dirname(file_path)
+#     if not os.path.exists(directory):
+#         os.makedirs(directory)
+#     return file_path
 
-def weighted_avg_and_std(values, errors):
-    """
-    Return the weighted average and standard error of the
-    weighted mean (with variance weights) based on errors
-    of the values. Assuming Gaussian distributions.
-    values, errors -- Numpy ndarrays with the same shape.
-    NaN values are ignored.
-    See https://en.wikipedia.org/wiki/Weighted_arithmetic_mean
-    """
-    valid = np.logical_not(np.isnan(values) | np.isnan(errors))
-    average = np.average(values[valid], weights=1/errors[valid]**2)
-    stderr = np.sqrt(1/np.sum(1/errors[valid]**2))
-    return (average, stderr)
+# def weighted_avg_and_std(values, errors):
+#     """
+#     Return the weighted average and standard error of the
+#     weighted mean (with variance weights) based on errors
+#     of the values. Assuming Gaussian distributions.
+#     values, errors -- Numpy ndarrays with the same shape.
+#     NaN values are ignored.
+#     See https://en.wikipedia.org/wiki/Weighted_arithmetic_mean
+#     """
+#     valid = np.logical_not(np.isnan(values) | np.isnan(errors))
+#     average = np.average(values[valid], weights=1/errors[valid]**2)
+#     stderr = np.sqrt(1/np.sum(1/errors[valid]**2))
+#     return (average, stderr)
 
 # ########################################################
 # # Curve fitting routine that supports fixed parameters #

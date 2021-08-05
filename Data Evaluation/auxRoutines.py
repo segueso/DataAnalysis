@@ -42,12 +42,17 @@ def getIndx(value, array):
     idx = (np.abs(array - value)).argmin()
     return idx
 
-def sortarrays(sortarray, *sortaccordingly):
+def sortarrays(sortarray, *sortaccordingly, order='decr'):
     """
     input: any number of np.arrays or lists
     output: all arrays are sorted in the same manner and according to values in first array.
+    return tuple of np.arrays, first element is the sorted sortarray.
+
+    order: 'incr' or 'decr'
     """
     sortarray = np.array(sortarray)
     sortaccordinglyList = (np.array(arr) for arr in sortaccordingly)
     inds = sortarray.argsort()
-    return (sortarray[inds[::-1]], *(arr[inds[::-1]] for arr in sortaccordinglyList)) 
+    if order == 'decr':
+        inds = inds[::-1]
+    return (sortarray[inds], *(arr[inds] for arr in sortaccordinglyList))

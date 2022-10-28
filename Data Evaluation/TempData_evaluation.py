@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
 author: Sebastián Guerrero (guerrers@phys.ethz.ch)
 ETH Zürich
@@ -5,7 +6,7 @@ Spin Physics Group - Diamond Lab
 vartma
 """
 
-#from msilib.schema import Error
+from msilib.schema import Error
 import numpy as np
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -14,7 +15,7 @@ import os
 from datetime import datetime
 
 
-def load_data(date: str, path ="C:\Cryostation\Temperature Data"):
+def load_data(date: str, path=r"C:\Cryostation\Temperature Data"):
     """
     Imports temperature data intofor a given date for plotting or more detailed evaluation.
 
@@ -54,7 +55,7 @@ def load_data(date: str, path ="C:\Cryostation\Temperature Data"):
             raise OSError(f"No Temperature data for the entry date: {date}") from None
 
 
-def quick_plot(data, tuser=1, save=False, dir="C:\Users\SPINvarTNV\Documents\Python Scripts\Temperature_Plots"):
+def quick_plot(data, tuser=1, save=False, direc=r"C:\Users\SPINvarTNV\Documents\Python Scripts\Temperature_Plots"):
     """
     Creates a quick plot with standardize settings for fast visualization
 
@@ -108,12 +109,12 @@ def quick_plot(data, tuser=1, save=False, dir="C:\Users\SPINvarTNV\Documents\Pyt
     plt.legend()
 
     # saving
-    if not os.path.exists(dir):
-        os.mkdir(dir)
+    if not os.path.exists(direc):
+        os.mkdir(direc)
 
     if save:
         for i in range(len(fmt)):
-            plt.savefig(os.path.join(dir, f'CoolDown-{date}-{tmstp.iloc[1, 0]}_quickplot.{fmt[i]}'))
+            plt.savefig(os.path.join(direc, f'CoolDown-{date}-{tmstp.iloc[1, 0]}_quickplot.{fmt[i]}'))
     
     plt.show()
     return

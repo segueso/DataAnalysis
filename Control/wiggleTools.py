@@ -1,4 +1,4 @@
-from qs3.utils.async import Runner, Delay, CancelledError
+from qs3.utils.asyncqt import Runner, Delay, CancelledError
 from qs3.utils import lock, logger
 import numpy as np
 
@@ -58,8 +58,8 @@ async def wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles=20, wiggleVelocity=N
 
 wiggleStart = (1e-6, 1e-6)
 wiggleEnd = (2e-6, 2e-6)
-wiggleCycles = 20
-wiggleVelocity = None
+wiggleCycles = 20 # 40
+wiggleVelocity = None # 1e-6/1
 runWiggleWindow = Runner(wiggleWindow(wiggleStart, wiggleEnd, wiggleCycles=wiggleCycles, wiggleVelocity=wiggleVelocity))
 runWiggleWindow.start()  # after this was executed, Runner has to be re-initiated
 # runWiggleWindow.cancelOperationInProgress()  # this stops the task properly

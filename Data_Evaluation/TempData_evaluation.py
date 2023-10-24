@@ -114,7 +114,7 @@ def quick_plot(data, tuser=1, save=False, direc=r"C:\Users\SPINvarTNV\Documents\
 
     if save:
         for i in range(len(fmt)):
-            plt.savefig(os.path.join(direc, f'CoolDown-{date}-{tmstp.iloc[1, 0]}_quickplot.{fmt[i]}'))
+            plt.savefig(os.path.join(direc, f'CoolDown-{date}_quickplot.{fmt[i]}'))
     
     plt.show()
     return

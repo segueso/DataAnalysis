@@ -1,0 +1,11 @@
+pODMR:
+------
+
+- laserOnTime: 1.2u
+- laserWaitTime: 1.6u
+- refDelay: 0.6u
+
+- fitBounds: {'detectionThreshold': [1, 1]}
+This should turn off the peak dectection feature.
+https://gitlab.phys.ethz.ch/degenlab/qs3/core/-/wikis/WIP:-Advanced-Options-in-Experiment-Control-Widgets
+

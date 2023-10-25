@@ -1,24 +1,53 @@
-from qs3.utils.asyncqt import Runner, CancelledError
-from qs3.utils import lock, logger
+from qs3.utils import logger
+from qs3.utils.asyncqt import Runner, Delay
 
-from qs3.core.afm import afm
+AFM = microscope.afmScanControl
 
-import numpy as np
-
-async def afmCleaner(center: tuple, wh: tuple, rc: tuple, fast_axis='x', rep: int=1, speed: float=None):
+async def afmCleanerStep():
+    # try:
+    #     AFM.restoreExperimentSettings(AFM.scanSettings)
+    #     # logger.info('AFM Cleaner: New step settings correctly loaded')
+    # except Exception:
+    #     logger.error('AFM Cleaner: Failed to load new settings for cleaning step')
     
-    center = (1e-6, 1e-6)
-    wh = (0.5e-6, 0.5e-6)
-    rc = (50, 50)
-    fast_axis = 'y'
-    speed = 1e-6/1 # 1 um/s
+    AFM.restoreExperimentSettings(AFM.scanSettings)
+    print(f'AFM Cleaner: Step will take {AFM.scanSettings["scanDuration"] / 60} min')
+    try:
+        if not AFM.isRunning():
+            AFM.startScan()
+            # AFM.sigScanFinished.disconnect()
+            logger.info(f'AFM Cleaner: Cleaning step started')
+    except Exception:
+        logger.error('AFM Cleaner: Could not start cleaning step')  
 
-    AFM = afm.AFM()
-    control = AFM.afmScanControl
-    time = wh[1]/speed
+async def afmCleaner(iterations: int=1):
+    global counter
+    logger.info(f'AFM Cleaner: Configured {iterations} steps and will last {AFM.scanSettings["scanDuration"] * iterations / 60} min')
+    try:
+        AFM.sigScanFinished.connect(onFinish)
+        while counter < iterations:
+            # AFM.sigScanFinished.connect(onFinish)
+            await afmCleanerStep()
+            await Delay(AFM.scanSettings["scanDuration"]*1.1)
+        print('cleaning done')
+        counter = 0
+        # AFM.sigScanFinished.disconnect()
+    except Exception as e:
+        print(e)
+        logger.error('AFM Cleaner: Failed reshaping the scan')
+    # AFM.sigScanFinished.disconnect()
 
+def writeSettings(center: tuple, wh: tuple, rc: tuple, fast_axis='x', speed: float=1e-6):
     if fast_axis == 'x':
-        control.
+        fast = 1
+        time = wh[1]/speed
+        duration = time * rc[0]
+    elif fast_axis == 'y':
+        fast = 2
+        time = wh[0]/speed
+        duration = time * rc[1]
+    else:
+        raise TypeError('AFM Cleaner: Fast axis must be str \'x\' or \'y\'')    
 
     settings = {
         'centerX': center[0],
@@ -27,40 +56,38 @@ async def afmCleaner(center: tuple, wh: tuple, rc: tuple, fast_axis='x', rep: in
         'height': wh[1],
         'rows': rc[0],
         'columns': rc[1],
-        'duration': time
+        'duration': time,
+        'fastAxis': fast,
+        'scanDuration': duration
     }
 
-    for p in control.scanParameters.children():
-        if p.name() in settings.keys():
-            p.setValue(settings[p.name()])
+    return settings
 
+def rescaleSettings(settings: dict, scaling: float=0.5):
+    settings['width'] = settings['width'] * scaling
+    settings['height'] = settings['height'] * scaling
+    settings['rows'] = int(settings['rows'] * scaling)
+    settings['columns'] = int(settings['columns'] * scaling)
+    return settings   
 
-    # # read scan limits
-    # try:
-    #     xi = float(center[0] - wh[0]/2)
-    #     yi = float(center[1] - wh[1]/2)
-    #     xf = float(center[0] + wh[0]/2)
-    #     yf = float(center[1] + wh[1]/2)
-    # except Exception:
-    #     logger.error('AFM Cleaner: Wrong position declaration.')
-    
-    # # lock acquisition for xy scanner
-    # try:
-    #     microscope.xystage.acquireLock()
-    # except lock.LockError:
-    #     logger.error('AFM Cleaner: Failed to move xy stage - component busy or unavailable')
-    #     return
-    
-    # # setting a different scanning speed
-    # if speed is not None:
-    #     default_speed = microscope.xystage.velocity()
-    #     microscope.xystage.setVelocity(float(speed))
-    #     logger.info('AFM Cleaner: xy stage speed is set to {:.3f} V/s'.format(microscope.xystage.velocity()/1e-6))
-    
-    # scan_duration = 0
-    # if microscope.xystage.velocity() != 0:
-    #     scan_duration = 
-    
+def start_step():
+    AFM._stepRunner = Runner(afmCleanerStep())
+    AFM._stepRunner.start()
 
-async def cleanerIteration(scaling, iterations0):
+def start_cleaner(iterations: int=1):
+    AFM._cleanerRunner = Runner(afmCleaner(iterations))
+    AFM._cleanerRunner.start()
+
+def onFinish():
+    global counter
+    counter += 1
+    AFM.scanSettings = rescaleSettings(AFM.scanSettings)
+    # AFM.sigScanFinished.disconnect()
+    print('step finished correctly')
     pass
+
+# dummy settings
+if __name__=="__main__":
+    counter = 0
+    dummy_settings = writeSettings((1.5e-6, 1.5e-6), (1e-6, 1e-6), (5, 5))
+    AFM.scanSettings = dummy_settings # use this property to define the settings

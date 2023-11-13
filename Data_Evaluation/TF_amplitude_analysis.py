@@ -10,13 +10,121 @@ from dataloading.loadqs3data import loadConfocalScan, loadTimeTagData
 from utils.savedata import saveJson, loadJson
 from plotting.plotting import defaultPlotStyle, saveFigure, PRL_SINGLE_COL_INCH
 from dataclasses import dataclass
+from lxml import etree
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-DATA_PATH = r'P:\spin\02-ProjectsSetups\NV projects\HIMBI\2023-06 Measuring TF amplitude\timetagging tf amp'
+# DATA_PATH = r'P:\spin\02-ProjectsSetups\NV projects\HIMBI\2023-06 Measuring TF amplitude\timetagging tf amp' # @ETH
+DATA_PATH = os.path.join('/', 'media', 'spin', 'Sebastian', 'PhD', 'setup', 'data', '2023-11-13_timeTagger_TFamplitude') # @sebastian-home
 SAVE_FOLDER = '00 img'
 
+class Image:
+    """Class for representing an image and basic image processing"""
+    def __init__(self, resolution=(1,1), size=(1,1), origin=(0,0)):
+        # if isinstance(size, QSizeF):
+        #     size = size.width(), size.height()
+        # if isinstance(origin, Point):
+        #     origin = origin.x(), origin.y()
+        # self._rect = QRectF(*origin, *size)
+        self._size = size
+        self._origin = origin
+        self._left = origin[0] - size[0]/2
+        self._right = origin[0] + size[0]/2
+        self._bottom = origin[1] - size[1]/2
+        self._top = origin[1] + size[1]/2
+        self.data = np.empty(resolution, np.float64)
+        self.unit = ''
+
+    def resolution(self):
+        """The resolution of the image"""
+        return self.data.shape
+
+    def center(self):
+        """The center of the image"""
+        return self._origin
+
+    def size(self):
+        """The size of the image (in world coordinates)"""
+        return self._size
+
+    # def origin(self):
+    #     """The world coordinates of the (0, 0) pixel"""
+
+    #     # Since in Qt, the y axis points *down*, the origin is the top left corner.
+    #     return Point(self._rect.topLeft())
+
+    # def setOrigin(self, point):
+    #     """Move the origin (lower left corner) without changing the size"""
+
+    #     # Since in Qt, the y axis points *down*, the origin is the top left corner of the underlying QRectF.
+    #     self._rect.moveTopLeft(Point(point))
+
+    # def dx(self):
+    #     """The spacing of pixels along x"""
+    #     return self._rect.width() / self.resolution()[0]
+
+    # def dy(self):
+    #     """The spacing of pixels along y"""
+    #     return self._rect.height() / self.resolution()[1]
+
+    def x(self):
+        """x-coordinates of rows"""
+        return np.linspace(self._left, self._right, self.resolution()[0], endpoint=False)
+
+    def y(self):
+        """y-coordinates of lines"""
+        return np.linspace(self._top, self._bottom, self.resolution()[1], endpoint=False)
+
+    # def dkx(self):
+    #     return 2*np.pi/(self.dx() * self.resolution()[0])
+
+    # def dky(self):
+    #     return 2 * np.pi / (self.dy() * self.resolution()[1])
+
+    # def kx(self):
+    #     return np.arange(-self.resolution()[0] / 2, self.resolution()[0] / 2) * self.dkx()
+
+    # def ky(self):
+        # return np.arange(-self.resolution()[1] / 2, self.resolution()[1] / 2) * self.dkx()
+
+    def imshow(self, ax=None, cmap='RdBu', centerColormap=False, quantile=1.0, **kwargs):
+        if ax is None:
+            ax = plt.gca()
+        extent = self._left, self._right, self._top, self._bottom
+        if quantile is not None:
+            vmax = np.nanquantile(self.data, quantile)
+            vmin = np.nanquantile(self.data, 1-quantile)
+            kwargs.update(vmax=vmax, vmin=vmin)
+        if centerColormap:
+            vmax = max(vmax, -vmin)
+            kwargs.update(vmax=vmax, vmin=-vmax)
+        im = ax.imshow(self.data.T, origin='lower', aspect='equal', extent=extent, cmap=plt.get_cmap(cmap),
+                       interpolation='none', **kwargs)
+        return im
+
+def loadConfocalScan(datapath):
+    with open(datapath) as stream:
+        imageTree = etree.parse(stream)
+        imageChild = imageTree.getroot()[0]
+        attrib = imageChild.attrib
+        center = float(attrib['xCenter']), float(attrib['yCenter'])
+        width = float(attrib['scanSize'])
+        height = float(attrib['scanHeight'])
+        integrationTime = float(attrib['timePerPoint'])
+        try:  # ensure compatibility with old scans
+            scannerOrigin = float(attrib['scannerOriginX']), float(attrib['scannerOriginY'])
+        except KeyError:
+            scannerOrigin = 0, 0
+        from ast import literal_eval
+        resolution = literal_eval(attrib['resolution'])
+
+        image = Image(resolution=resolution,
+                      size=(width, height),
+                      origin=(scannerOrigin[0] + center[0] - width/2, scannerOrigin[1] + center[1] - height/2)
+                      )
+        image.data = np.fromstring(imageChild.text, dtype=np.float64, sep='\t').reshape(resolution)
+        return image
 
 def bin_into_n_periods(time_data, frequency, n_periods=1, time_step=1e-6):
     """
@@ -162,9 +270,9 @@ if __name__ == '__main__':
 
     gradient = abs(evaluate_gradient(files))
 
-    freq = 30.44900485e3
+    freq = 30.44900485e3 # Hz
 
-    driving_amplitudes = [0, 0.5, 1, 5, 10, 50, 100]   #mV
+    driving_amplitudes = [0, 10, 50, 80, 130, 150, 200, 250, 300, 350, 400, 450]   # mV
     vibration_amplitude = []
     for file in files:
         try:

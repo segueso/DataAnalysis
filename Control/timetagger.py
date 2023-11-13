@@ -236,47 +236,47 @@ class timetagger:
     def stop(self):
         self.microscope.photonCounter.newDataAvailable.disconnect(self.appendDataToFile)
 
-    def plotFFT(self,data, timestep = 1e-3, **kwargs):
-        l = data.shape[0]
+    # def plotFFT(self,data, timestep = 1e-3, **kwargs):
+    #     l = data.shape[0]
 
-        start = data[0]  # in seconds
-        end = data[-1]  # in seconds
+    #     start = data[0]  # in seconds
+    #     end = data[-1]  # in seconds
 
-        print(end - start)
-        timeBins = np.arange(start, end, timestep)
-        counts = np.bincount(np.digitize(data, timeBins, right=1))
+    #     print(end - start)
+    #     timeBins = np.arange(start, end, timestep)
+    #     counts = np.bincount(np.digitize(data, timeBins, right=1))
 
-        N = counts.shape[0]
-        hamming = np.hamming(N)
+    #     N = counts.shape[0]
+    #     hamming = np.hamming(N)
 
-        fftSignal = 2 * abs(rfft(hamming * counts)[2:N // 2]) ** 2
-        freq = rfftfreq(N, d=timestep)[2:N // 2]
+    #     fftSignal = 2 * abs(rfft(hamming * counts)[2:N // 2]) ** 2
+    #     freq = rfftfreq(N, d=timestep)[2:N // 2]
 
-        plt.figure()
-        plt.plot(freq, fftSignal, **kwargs)
-        # plt.xlim(0,1000)
-        plt.xlabel('Frequency (Hz)')
-        plt.ylabel('Vibration amplitude (a.u.)')
-        plt.show()
-        # plt.yscale('log')
-        return counts
+    #     plt.figure()
+    #     plt.plot(freq, fftSignal, **kwargs)
+    #     # plt.xlim(0,1000)
+    #     plt.xlabel('Frequency (Hz)')
+    #     plt.ylabel('Vibration amplitude (a.u.)')
+    #     plt.show()
+    #     # plt.yscale('log')
+    #     return counts
 
-    def startOscillation(self, amplitude, frequency, axis):
-        self.microscope.magnetometerControl.xyStage.oscillateAxis(amplitude, frequency, axis)
+    # def startOscillation(self, amplitude, frequency, axis):
+    #     self.microscope.magnetometerControl.xyStage.oscillateAxis(amplitude, frequency, axis)
 
-    def stopOscillation(self):
-        self.microscope.magnetometerControl.xyStage.stopStage()
+    # def stopOscillation(self):
+    #     self.microscope.magnetometerControl.xyStage.stopStage()
 
-    def retractStage(self, distance, avgTime=1):
-            surfacePosition = self.microscope.magnetometerControl.zStage.position(avgTime=avgTime)
+    # def retractStage(self, distance, avgTime=1):
+    #         surfacePosition = self.microscope.magnetometerControl.zStage.position(avgTime=avgTime)
 
-            self.microscope.magnetometerControl.zStage.disablePid()
-            time.sleep(0.1)
-            self.microscope.magnetometerControl.zStage.moveToPosition(surfacePosition - distance)
-            time.sleep(0.1)
+    #         self.microscope.magnetometerControl.zStage.disablePid()
+    #         time.sleep(0.1)
+    #         self.microscope.magnetometerControl.zStage.moveToPosition(surfacePosition - distance)
+    #         time.sleep(0.1)
 
-    def engageStage(self):
-        self.microscope.magnetometerControl.zStage.enablePid()
+    # def engageStage(self):
+    #     self.microscope.magnetometerControl.zStage.enablePid()
 
     def openAndBin(self, timestep=5):
         data = h5py.File(os.path.join(self.path, self.fname), 'r')['data']
@@ -305,8 +305,8 @@ class timetagger:
         path = os.path.join(self.path, self.fname)
         # self.plotFFT(data,timestep=1.0e-3)
 
-        timeTageAnalysis(path, 23)
-        plt.show()
+        # timeTageAnalysis(path, 23)
+        # plt.show()
         print("done")
 
 

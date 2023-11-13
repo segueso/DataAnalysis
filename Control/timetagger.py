@@ -203,11 +203,9 @@ def timeTageAnalysis(file,T):
     plt.tight_layout()
 
 
-
-
 class timetagger:
     def __init__(self, mic=microscope):
-        self.path = "C:\\Users\\degenlab\\Documents\\QS3\\Measurement Data\\TimeTags\\"
+        self.path = "C:\\Users\\SPINvarTNV\\Documents\\QS3v23data\\Measurement Data\\TimeTags\\"
         self.fname = ""
         self.microscope = mic
 

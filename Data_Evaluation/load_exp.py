@@ -1,0 +1,312 @@
+# Source: William
+
+import h5py
+import json
+import numpy as np
+import os
+import matplotlib.pyplot as plt
+from scipy.signal import find_peaks
+from scipy.optimize import curve_fit
+
+
+class ParamError(Exception):
+    pass
+
+
+class Scalar:
+    # loads the scalar data file (the most important data from a 2D measurement)
+    # can be used for quick data checking/manipulations, but also as a subclass for the experiment
+    def __init__(self, folder):
+        with h5py.File(os.path.join(folder, 'scalarData.h5'), 'r') as f:
+            # List all groups
+            data_key = list(f.keys())[0]
+            self.scalar_data = np.array(f[data_key])
+        self.data = dictafy(self.scalar_data)
+
+
+class Experiment:
+    # loads a QS3 data set (WIP,since many of the less important data is barely used/needed)
+    def __init__(self, folder):
+        self.IVC = 1e4
+        self.folder = folder
+        print('Opening QS3 experiment from', self.folder)
+        # list of the files with data in them after a run
+        self.global_data = None
+        self.imageMeta_data = None
+        self.binList_data = None  # in seq0
+        self.integratedCounts_data = None  # in seq0
+        self.scope_data = None  # in seq0/eval
+        self.exp_data = None  # the other file in seq0/eval
+        self.pulse_seq = None  # in seq0/src
+        self.pulse_file = None  # in seq/src
+
+        # extra variables that are useful to have
+        self.image_size = None
+        self.exp_name = None
+        self.exp_t = None  # experiment time array (integers from 1 to n for n points from the trace)
+        self.scope_t = None  # scope time array (integers from 1 to n for n points from the scope)
+        self.pulse_seq_name = None
+        self.pulse_file_name = None
+
+        self.scalar_class = Scalar(self.folder)
+        self.scalar_data = self.scalar_class.scalar_data
+        self.data = self.scalar_class.data
+        self.load_jsons() ## load images
+        if self.scalar_data.shape[0] > 1 and self.scalar_data.shape[1] > 1:
+            self.dx, self.dy = self.image_size[0]/(self.scalar_data.shape[0]-1), self.image_size[1]/(self.scalar_data.shape[1]-1)
+        else:
+            self.dx, self.dy = self.image_size[0]/(self.scalar_data.shape[0]), self.image_size[1]/(self.scalar_data.shape[1])
+        self.shape = self.scalar_data.shape
+        self.load_counts()
+        self.bin_dict = dictafy(self.binList_data)
+        self.counts_dict = dictafy(self.integratedCounts_data)
+        self.load_eval()
+        self.exp_dict = dictafy(self.exp_data)
+        self.scope_dict = dictafy(self.scope_data)
+        self.load_src()
+        # print('keys in data:')
+        # for key in self.data.keys():
+        #     print("'" + key + "'")
+
+    def load_jsons(self):
+        with open(os.path.join(self.folder, 'global.json'), "r") as read_file:
+            self.global_data = json.load(read_file)
+        with open(os.path.join(self.folder, 'imageMeta.json'), "r") as read_file:
+            self.imageMeta_data = json.load(read_file)
+            self.image_size = self.imageMeta_data['rect']['size']
+            self.image_center = self.imageMeta_data['rect']['center']
+
+    def load_counts(self):
+        with h5py.File(os.path.join(self.folder, 'seq0', 'binList.h5'), 'r') as f:
+            data_key = list(f.keys())[0]
+            self.binList_data = np.array(f[data_key])
+            # bin lists work the exact same for every pixel, thus it is 1 dimensional
+
+        with h5py.File(os.path.join(self.folder, 'seq0', 'integratedCounts.h5'), 'r') as f:
+            data_key = list(f.keys())[0]
+            self.integratedCounts_data = np.array(f[data_key])
+            # counts and timetag are the two data points at each 3D position
+            # shape is (x pixels, y pixels, len(binList)) --> 3D
+
+    def load_eval(self):
+        exp_file = None
+        eval_path = os.path.join(self.folder, 'seq0', 'eval')
+        for file in os.listdir(eval_path):
+            if file.endswith(".h5") and file != 'scope.h5':
+                exp_file = file  # should also save this string
+                self.exp_name = file.replace('.h5', '')
+        if exp_file is None:
+            raise ParamError
+        with h5py.File(os.path.join(eval_path, exp_file), 'r') as f:
+            data_key = list(f.keys())[0]
+            self.exp_data = np.array(f[data_key])
+            self.exp_t = np.linspace(1, self.exp_data.shape[2], self.exp_data.shape[2])
+        # check for scope and load the data
+        if 'scope.h5' in os.listdir(eval_path):
+            with h5py.File(os.path.join(eval_path, 'scope.h5'), 'r') as f:
+                data_key = list(f.keys())[0]
+                self.scope_data = np.array(f[data_key])
+            self.scope_t = np.linspace(1, self.scope_data.shape[2],self.scope_data.shape[2])
+
+    def load_src(self):
+        # .seq and .pf (both txt file)
+        eval_path = os.path.join(self.folder, 'seq0', '')
+        for file in os.listdir(eval_path):
+            if file.endswith(".seq"):
+                self.pulse_seq_name = file
+                fh = open(os.path.join(eval_path, file), 'r')
+                self.pulse_seq = fh.readlines()
+                fh.close()
+            elif file.endswith(".pf"):
+                self.pulse_file_name = file
+                fh = open(os.path.join(eval_path, file), 'r')
+                self.pulse_file = fh.readlines()
+                fh.close()
+
+    def get_current_map(self, IVC:float=None, movingAverageSize=0, sigmaVEst=0.003):
+        # only works for square pulses (histogram to get max and mix)
+        if IVC is None:
+            IVC = self.IVC
+            print('setting IVC to', self.IVC)
+        currentAmp = np.zeros(self.scalar_data.shape)
+        highLevel = np.zeros(self.scalar_data.shape)
+        lowLevel = np.zeros(self.scalar_data.shape)
+        currentSumHalf = np.zeros(self.scalar_data.shape)
+        currentZeroLevel = np.zeros(self.scalar_data.shape)
+        traceMean = np.zeros(self.scalar_data.shape)
+        for i in range(self.scalar_data.shape[0]):
+            print('\rProcess: %d / 100'%(int(100*i/self.scalar_data.shape[0])), end='')
+            for j in range(self.scalar_data.shape[1]):
+                try:
+                    trace = self.scope_dict['scope:Trace'][i][j]
+                    # moving average window via a rectangle convolution
+                    # valid chops off the ends of the trace
+                    if movingAverageSize != 0:
+                        trace = np.convolve(trace, np.ones(movingAverageSize)/movingAverageSize, mode='valid')
+
+                    # Compute histogram (0.5 mV steps)
+                    counts, volts = np.histogram(trace, bins=int(self.data['scope:Vpp'][i][j]/(sigmaVEst/5)))
+                    centerVolts = (volts[1:] + volts[:-1])/2
+                    countPeaks, _ = find_peaks(counts, distance=2*sigmaVEst/(sigmaVEst/5))
+                    countPeaksSortedIndices = np.argsort(counts[countPeaks])[-3:]
+                    countPeakVals = counts[countPeaks[countPeaksSortedIndices]]
+                    voltPeakVals = centerVolts[countPeaks[countPeaksSortedIndices]]
+
+                    # a = [pos1, pos2, pos3, amp1, amp2, amp3, sigma]
+                    tripleGaussian = lambda x, pos1, pos2, pos3, amp1, amp2, amp3, sigma: amp1*np.exp(-(x-pos1)**2/(2*sigma**2)) + amp2*np.exp(-(x-pos2)**2/(2*sigma**2)) + amp3*np.exp(-(x-pos3)**2/(2*sigma**2))
+                    p0 = [*voltPeakVals, *countPeakVals, sigmaVEst]
+
+                    popt,pcov = curve_fit(tripleGaussian, centerVolts, counts, p0=p0)
+                    if i == -1 and j == -1:
+                        plt.plot(trace/1e4)
+                        # plt.ylim(-1e-6, 1e-6)
+                        # plt.savefig('figs/evalHighResScanData/currentTrace.svg')
+                        plt.show()
+                        plt.plot(centerVolts, counts, 'r*')
+                        xx = np.linspace(min(centerVolts), max(centerVolts), 10000)
+                        plt.plot(xx, tripleGaussian(xx, *popt), 'k-')
+                        # plt.savefig('figs/evalHighResScanData/hist.svg')
+                        plt.show()
+
+                    voltAmp = abs(max(popt[0:3]) - min(popt[0:3]))/2
+                    highLevel[i][j] = max(popt[0:3])
+                    lowLevel[i][j] = min(popt[0:3])
+                    voltSumHalf = (max(popt[0:3]) + min(popt[0:3]))/2
+                    voltZeroLevel = popt[np.argsort(popt[0:3])[1]]
+                    currentAmp[i][j] = voltAmp / IVC
+                    currentSumHalf[i][j] = voltSumHalf / IVC
+                    currentZeroLevel[i][j] = voltZeroLevel / IVC
+                    traceMean[i][j] = np.mean(trace) / IVC
+                except RuntimeError:
+                    pass
+        # return currentAmp, traceMean, currentSumHalf, currentZeroLevel
+        return lowLevel, highLevel
+
+    def get_current_map_point(self, x, y, IVC:float=None, movingAverageSize=0, sigmaVEst=0.003, saveFigName=None):
+        # only works for square pulses (histogram to get max and mix)
+        if IVC is None:
+            IVC = self.IVC
+            print('setting IVC to', self.IVC)
+
+        trace = self.scope_dict['scope:Trace'][x][y]
+        # Sampling rate seems to be close to 7.5 MHz
+        time = np.linspace(0, np.shape(trace)[0]/7.5e6, np.shape(trace)[0])
+        # moving average window via a rectangle convolution
+        # valid chops off the ends of the trace
+        if movingAverageSize != 0:
+            trace = np.convolve(trace, np.ones(movingAverageSize)/movingAverageSize, mode='same')
+
+        # Compute histogram (0.5 mV steps)
+        counts, volts = np.histogram(trace, bins=int(self.data['scope:Vpp'][x][y]/(sigmaVEst/5)))
+        centerVolts = (volts[1:] + volts[:-1])/2
+        countPeaks, _ = find_peaks(counts, distance=2*sigmaVEst/(sigmaVEst/5))
+        countPeaksSortedIndices = np.argsort(counts[countPeaks])[-3:]
+        countPeakVals = counts[countPeaks[countPeaksSortedIndices]]
+        voltPeakVals = centerVolts[countPeaks[countPeaksSortedIndices]]
+
+        # a = [pos1, pos2, pos3, amp1, amp2, amp3, sigma]
+        tripleGaussian = lambda x, pos1, pos2, pos3, amp1, amp2, amp3, sigma: amp1*np.exp(-(x-pos1)**2/(2*sigma**2)) + amp2*np.exp(-(x-pos2)**2/(2*sigma**2)) + amp3*np.exp(-(x-pos3)**2/(2*sigma**2))
+        p0 = [*voltPeakVals, *countPeakVals, sigmaVEst]
+
+        popt,pcov = curve_fit(tripleGaussian, centerVolts, counts, p0=p0)
+
+        # plot central high res linescan  + differential linescan in one plot current density jx
+        fig = plt.figure(figsize=[0.5 * 18 / 2.54, 6 / 2.54])
+        ax = fig.add_subplot()
+        # Set zero where the experiment is repeated
+
+        # offset
+        IOffset = 0
+
+        plt.plot((time[500:1000]-time[754])*1e6, trace[500:1000]/1e4*1e6 - IOffset, 'b')
+        ax.set_xlabel(r'$t$ ($\mu$s)', fontsize=6)
+        plt.ylim(-0.6, 0.6)
+
+        # ax.set_xticks([0, 1, 2, 3])
+        ax.set_yticks([-0.5, 0, 0.5])
+        ax.set_ylabel(r'$I$ ($\mu$A)', fontsize=6)
+        if saveFigName:
+            plt.savefig(saveFigName, dpi=600, transparent=True, edgecolor='black')
+        plt.tight_layout()
+        plt.show()
+
+        plt.plot(centerVolts, counts, 'r*')
+        xx = np.linspace(min(centerVolts), max(centerVolts), 10000)
+        plt.plot(xx, tripleGaussian(xx, *popt), 'k-')
+        plt.show()
+
+        voltAmp = abs(max(popt[0:3]) - min(popt[0:3]))/2
+        voltSumHalf = (max(popt[0:3]) + min(popt[0:3]))/2
+        voltZeroLevel = popt[np.argsort(popt[0:3])[1]]
+        currentAmp = voltAmp / IVC
+        currentSumHalf = voltSumHalf / IVC
+        currentZeroLevel= voltZeroLevel / IVC
+        traceMean = np.mean(trace) / IVC
+        return currentAmp, traceMean, currentSumHalf, currentZeroLevel
+
+    def get_current_map_point_full(self, x, y, IVC:float=None, movingAverageSize=0, sigmaVEst=0.003, saveFigName=None):
+        # only works for square pulses (histogram to get max and mix)
+        if IVC is None:
+            IVC = self.IVC
+            print('setting IVC to', self.IVC)
+
+        trace = self.scope_dict['scope:Trace'][x][y]
+        # Sampling rate seems to be close to 7.5 MHz
+        time = np.linspace(0, np.shape(trace)[0]/1.875e6, np.shape(trace)[0])
+        # moving average window via a rectangle convolution
+        # valid chops off the ends of the trace
+        if movingAverageSize != 0:
+            trace = np.convolve(trace, np.ones(movingAverageSize)/movingAverageSize, mode='same')
+
+        # Compute histogram (0.5 mV steps)
+        counts, volts = np.histogram(trace, bins=int(self.data['scope:Vpp'][x][y]/(sigmaVEst/5)))
+        centerVolts = (volts[1:] + volts[:-1])/2
+        countPeaks, _ = find_peaks(counts, distance=2*sigmaVEst/(sigmaVEst/5))
+        countPeaksSortedIndices = np.argsort(counts[countPeaks])[-3:]
+        countPeakVals = counts[countPeaks[countPeaksSortedIndices]]
+        voltPeakVals = centerVolts[countPeaks[countPeaksSortedIndices]]
+
+        # a = [pos1, pos2, pos3, amp1, amp2, amp3, sigma]
+        tripleGaussian = lambda x, pos1, pos2, pos3, amp1, amp2, amp3, sigma: amp1*np.exp(-(x-pos1)**2/(2*sigma**2)) + amp2*np.exp(-(x-pos2)**2/(2*sigma**2)) + amp3*np.exp(-(x-pos3)**2/(2*sigma**2))
+        p0 = [*voltPeakVals, *countPeakVals, sigmaVEst]
+
+        popt,pcov = curve_fit(tripleGaussian, centerVolts, counts, p0=p0)
+
+        # # plot central high res linescan  + differential linescan in one plot current density jx
+        # fig = plt.figure(figsize=[0.5 * 18 / 2.54, 6 / 2.54])
+        # ax = fig.add_subplot()
+        # # Set zero where the experiment is repeated
+        #
+        # # offset
+        # IOffset = 0
+        #
+        # plt.plot(time*1e6, trace / IVC * 1e6 - IOffset, 'tab:orange')
+        # ax.set_xlabel(r'$t$ ($\mu$s)', fontsize=6)
+        # ax.set_ylabel(r'$I$ ($\mu$A)', fontsize=6)
+        # if saveFigName:
+        #     plt.savefig(saveFigName, dpi=600, transparent=True, edgecolor='black')
+        # plt.tight_layout()
+        # plt.show()
+        #
+        # plt.plot(centerVolts, counts, 'r*')
+        # xx = np.linspace(min(centerVolts), max(centerVolts), 10000)
+        # plt.plot(xx, tripleGaussian(xx, *popt), 'k-')
+        # plt.show()
+
+        return min(popt[0:3]),  max(popt[0:3])
+
+def dictafy(data):
+    ret_dict = dict()
+    if data is None:  # don't crash
+        return ret_dict
+    names = [name for name, typ in data.dtype.fields.items()]  # special line for numpy.dtype class
+    for i in range(len(names)):
+        if len(data.shape) == 1:
+            ret_dict[names[i]] = data[:][names[i]]
+        elif len(data.shape) == 2:
+            ret_dict[names[i]] = data[:, :][names[i]]
+        elif len(data.shape) == 3:
+            ret_dict[names[i]] = data[:, :, :][names[i]]
+        else:
+            print('More than 3D data')
+    return ret_dict

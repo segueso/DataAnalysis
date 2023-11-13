@@ -11,9 +11,10 @@ async def afmCleanerStep():
     #     logger.error('AFM Cleaner: Failed to load new settings for cleaning step')
     
     AFM.restoreExperimentSettings(AFM.scanSettings)
-    print(f'AFM Cleaner: Step will take {AFM.scanSettings["scanDuration"] / 60} min')
+    # print(f'AFM Cleaner: Step will take {AFM.scanSettings["scanDuration"] / 60} min')
     try:
         if not AFM.isRunning():
+            # AFM.restoreExperimentSettings(AFM.scanSettings)
             AFM.startScan()
             # AFM.sigScanFinished.disconnect()
             logger.info(f'AFM Cleaner: Cleaning step started')
@@ -31,7 +32,7 @@ async def afmCleaner(iterations: int=1):
             await Delay(AFM.scanSettings["scanDuration"]*1.1)
         print('cleaning done')
         counter = 0
-        # AFM.sigScanFinished.disconnect()
+        AFM.sigScanFinished.disconnect()
     except Exception as e:
         print(e)
         logger.error('AFM Cleaner: Failed reshaping the scan')

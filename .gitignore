@@ -1,2 +1,4 @@
 Data_Evaluation/__pycache__
 JupyterNotebooks/__pycache__
+
+*.ipynb

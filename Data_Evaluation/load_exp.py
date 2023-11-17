@@ -1,21 +1,22 @@
-# Source: William
-
+# Initial Version: William & Chaoxin
 import h5py
 import json
 import numpy as np
 import os
 import matplotlib.pyplot as plt
+
 from scipy.signal import find_peaks
 from scipy.optimize import curve_fit
-
+from lxml import etree
 
 class ParamError(Exception):
     pass
 
 
 class Scalar:
-    # loads the scalar data file (the most important data from a 2D measurement)
-    # can be used for quick data checking/manipulations, but also as a subclass for the experiment
+    """loads scalar data file (the most important data from a 2D measurement)
+    can be used for quick data checking/manipulations, but also as a subclass for the experiment
+    """
     def __init__(self, folder):
         with h5py.File(os.path.join(folder, 'scalarData.h5'), 'r') as f:
             # List all groups
@@ -25,7 +26,7 @@ class Scalar:
 
 
 class Experiment:
-    # loads a QS3 data set (WIP,since many of the less important data is barely used/needed)
+    """loads a QS3 data set (WIP,since many of the less important data is barely used/needed)"""
     def __init__(self, folder):
         self.IVC = 1e4
         self.folder = folder
@@ -294,6 +295,93 @@ class Experiment:
         # plt.show()
 
         return min(popt[0:3]),  max(popt[0:3])
+    
+class Image:
+    """Class for representing an image. QS3-independent version"""
+    def __init__(self, resolution=(1,1), size=(1,1), origin=(0,0)):
+        # if isinstance(size, QSizeF):
+        #     size = size.width(), size.height()
+        # if isinstance(origin, Point):
+        #     origin = origin.x(), origin.y()
+        # self._rect = QRectF(*origin, *size)
+        self._size = size
+        self._origin = origin
+        self._left = origin[0]
+        self._right = origin[0] + size[0]
+        self._bottom = origin[1] + size[1]
+        self._top = origin[1]
+        self._center = (origin[0] + size[0]/2, origin[1] + size[1]/2)
+        self.data = np.empty(resolution, np.float64)
+        self.unit = ''
+
+    def resolution(self):
+        """The resolution of the image"""
+        return self.data.shape
+
+    def origin(self):
+        """The center of the image"""
+        return self._origin
+    
+    def center(self):
+        """Center of the image"""
+        return self._center
+    
+    def size(self):
+        """The size of the image (in world coordinates)"""
+        return self._size
+    
+    def x(self):
+        """x-coordinates of rows"""
+        return np.linspace(self._left, self._right, self.resolution()[0], endpoint=False)
+
+    def y(self):
+        """y-coordinates of lines"""
+        return np.linspace(self._top, self._bottom, self.resolution()[1], endpoint=False)
+    
+    def imshow(self, ax=None, cmap='viridis', centerColormap=False, quantile=1.0, **kwargs):
+        if ax is None:
+            ax = plt.gca()
+        extent = self._left, self._right, self._top, self._bottom
+        if quantile is not None:
+            vmax = np.nanquantile(self.data, quantile)
+            vmin = np.nanquantile(self.data, 1-quantile)
+            kwargs.update(vmax=vmax, vmin=vmin)
+        if centerColormap:
+            vmax = max(vmax, -vmin)
+            kwargs.update(vmax=vmax, vmin=-vmax)
+        im = ax.imshow(self.data.T, origin='lower', aspect='equal', extent=extent, cmap=plt.get_cmap(cmap),
+                       interpolation='none', **kwargs)
+        return im
+    
+def loadConfocalScan(datapath):
+    """import confocal .xml data, requires Image class"""
+    with open(datapath) as stream:
+        imageTree = etree.parse(stream)
+        imageChild = imageTree.getroot()[0]
+        attrib = imageChild.attrib
+        center = float(attrib['xCenter']), float(attrib['yCenter'])
+        width = float(attrib['scanSize'])
+        height = float(attrib['scanHeight'])
+        integrationTime = float(attrib['timePerPoint'])
+        try:  # ensure compatibility with old scans
+            scannerOrigin = float(attrib['scannerOriginX']), float(attrib['scannerOriginY'])
+        except KeyError:
+            scannerOrigin = 0, 0
+        from ast import literal_eval
+        resolution = literal_eval(attrib['resolution'])
+
+        image = Image(resolution=resolution,
+                      size=(width, height),
+                      origin=(scannerOrigin[0] + center[0] - width/2, scannerOrigin[1] + center[1] - height/2)
+                      )
+        image.data = np.fromstring(imageChild.text, dtype=np.float64, sep='\t').reshape(resolution)
+        return image
+    
+def loadTimeTags(file):
+        """load time tags, normalized to start at 0s"""
+        data = h5py.File(file, 'r')['data']
+        timetags = data - data[0]
+        return timetags
 
 def dictafy(data):
     ret_dict = dict()

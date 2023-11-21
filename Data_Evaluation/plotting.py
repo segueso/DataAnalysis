@@ -5,8 +5,22 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 import numpy as np
 
-def saveFigure(path: str, name: str, timestamp: bool=False, extension: str=None):
-    savedir = os.path.join(path, 'plots')
+# class Plot():
+
+#     self.traces = ['ODMR Frequency', 
+#             'ODMR Error', 
+#             'ODMR FWHM', 
+#             'ODMR Contrast', 
+#             'ODMR Contrast Error', 
+#             'ODMR Count Rate', 
+#             'AFM Height', 
+#             'AFM TF Amplitude',
+#             'AFM TF Phase', 
+#             'AFM Frequency'
+#             ]
+
+def saveFigure(path: str, name: str, dir_name: str='plots', timestamp: bool=False, extension: str=None):
+    savedir = os.path.join(path, dir_name)
     if extension is None:
         extension = ['svg', 'pdf', 'png', 'jpg']
         for fmt in extension:

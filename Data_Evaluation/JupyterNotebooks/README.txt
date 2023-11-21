@@ -1,4 +1,4 @@
-Evaluation of Data Etiquette
+Evaluation of Data Etiquette 
 
 Most of the analysis will be done using a Jupyter Notebook. 
 Its streamless workflow is quite flexible and allows to repeat actions and 

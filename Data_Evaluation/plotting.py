@@ -19,6 +19,16 @@ import numpy as np
 #             'AFM Frequency'
 #             ]
 
+def plot_scan(name, data, extent):
+    plt.figure()
+    plt.title(f'Raw data: {name}')
+    plt.imshow(data.T*1e-9, origin='lower', cmap='inferno', extent=extent, interpolation=None)
+    plt.xlabel('x ($\mu$m)')
+    plt.ylabel('y ($\mu$m)')
+    plt.colorbar(label='f (GHz)')
+    plt.show()
+    pass
+
 def saveFigure(path: str, name: str, dir_name: str='plots', timestamp: bool=False, extension: str=None):
     savedir = os.path.join(path, dir_name)
     if extension is None:

@@ -5,6 +5,7 @@ import sys
 
 import numpy as np
 from scipy.optimize import curve_fit
+from copy import deepcopy
 
 sys.path.append('..') # look for modules in parent directory
 from load_exp import Experiment
@@ -17,39 +18,40 @@ class Analysis():
     def __init__(self, exp: Experiment):
         self._spectra = exp.exp_data # raw spectra
         self._original = exp.data # qs3 fits
-        self._shape = exp.shape
+        self._shape = exp.shape # initial shape
+        self._extent = exp.get_extent()
+        self._steps = (exp.dx*1e6, exp.dy*1e6)
         self._freq = exp.exp_dict['frequency']
         self._sig = exp.exp_dict['sig']
         self._ref = exp.exp_dict['ref']
         self._contrast = exp.exp_dict['contrast']
         self._keys = exp.data.keys()
 
-        self.data = None
+        self.data = self._original.copy() # will change after crop
+        self.extent = deepcopy(self._extent) # will change after crop
+        self.shape = deepcopy(self._shape) # will change after crop
         self.newFit = None
-        self.fitType = None
 
         self.saveData = False
         self.savePlots = False
-        pass
 
-    def __fails(self):
-        data = self._original['odmr:resonanceFrequency0']
+    def __fails(self, data: np.ndarray):
         nans = []
         for i in range(len(data)):
             for j in range(len(data[i])):
                 if np.isnan(data[i][j]):
                     nans.append((i,j))
-        # print('Missing pixels: ', len(nans))
+        print('Missing pixels: ', len(nans))
         return nans
     
     def __averaged_guess(self, peak: int=0):
-        guess = np.zeros((self._shape[0], self._shape[1], 3))
+        guess = np.zeros((self.shape[0], self.shape[1], 3))
 
-        for i in range(self._shape[0]):
-            for j in range(self._shape[1]):
-                guess[i, j][0] = self.mean_neighbors((i, j), self._original[f'odmr:contrast{peak}'])
-                guess[i, j][1] = self.mean_neighbors((i, j), self._original[f'odmr:resonanceFrequency{peak}'])
-                guess[i, j][2] = self.mean_neighbors((i, j), self._original[f'odmr:FWHM{peak}'])
+        for i in range(self.shape[0]):
+            for j in range(self.shape[1]):
+                guess[i, j][0] = self.mean_neighbors((i, j), self.data[f'odmr:contrast{peak}'])
+                guess[i, j][1] = self.mean_neighbors((i, j), self.data[f'odmr:resonanceFrequency{peak}'])
+                guess[i, j][2] = self.mean_neighbors((i, j), self.data[f'odmr:FWHM{peak}'])
          
         return guess
 
@@ -62,7 +64,59 @@ class Analysis():
     def save(self, save: bool):
         self.saveData = save
         pass
-    
+
+    def reset_original(self):
+        self.data = self._original.copy()
+        self.extent = deepcopy(self._extent)
+        self.shape = deepcopy(self._shape)
+
+    def get_lines(self):
+        return (0, self.shape[0], 0, self.shape[1])
+
+    def crop_scan(self, axis: int, end: bool = True, line: int = None):
+        """Truncates the scan data when the measurement was interrupted before finishing
+
+        Args:
+            axis (int): 0 for x, 1 for y
+            end (bool, optional): If set to True, data will be truncated at the end, otherwise at the beginning. Defaults to True.
+            line (int, optional): Limit of truncation. Defaults to None.
+
+        Raises:
+            ValueError: if user provides an integer other than 0 and 1 as axis argument
+        """
+        if line is not None:
+            extent = list(self.extent)
+            shape = list(self.shape)
+            if axis not in (0, 1):
+                raise ValueError("Invalid axis value. It should be 0 or 1.")
+            
+            if axis == 0:
+                # cropping data along x
+                if end:
+                    for key in self.data:
+                        self.data[key] = self.data[key][:line, :]
+                    extent[1] = self.extent[0] + self._steps[0]*(line-1)
+                    shape[0] = line
+                else:
+                    for key in self.data:
+                        self.data[key] = self.data[key][line:, :]
+                    extent[0] = self._steps[0]*(line-1)
+                    shape[0] = self.shape[0]-line
+            elif axis == 1:
+                # cropping data along y
+                if end:
+                    for key in self.data:
+                        self.data[key] = self.data[key][:, :line]
+                    extent[3] = self.extent[2] + self._steps[1]*(line-1)
+                    shape[1] = line
+                else:
+                    for key in self.data:
+                        self.data[key] = self.data[key][:, line:]
+                    extent[3] = self._steps[1]*(line-1)
+                    shape[1] = self.shape[1]-line
+            self.extent = tuple(extent)
+            self.shape = tuple(shape)
+        
     def crop(self, px: tuple, cut: int=1):
         row = px[0]
         column = px[1]
@@ -77,11 +131,10 @@ class Analysis():
             kick = np.random.choice(len(c), N, replace=False)
             ret_data = np.delete(c, kick)
             ret_freq = np.delete(f, kick)
-        else:
-            kick = np.random.choice(len(self._contrast), N, replace=False)
-            ret_data = np.delete(self._contrast, kick)
-            ret_freq = np.delete(self._freq, kick)
-
+        # else:
+        #     kick = np.random.choice(len(self._contrast), N, replace=False)
+        #     ret_data = np.delete(self._contrast, kick)
+        #     ret_freq = np.delete(self._freq, kick)
         return ret_freq, ret_data
 
     def rolling(self, data: np.ndarray, window: int=3):
@@ -150,15 +203,15 @@ class Analysis():
             n (int, optional): Randomly ommits n points. Defaults to 5.
         """
         guess = self.__averaged_guess()
-        freq = np.zeros(self._shape)
+        freq = np.zeros(self.shape)
         freq_err = np.zeros_like(freq)
-        fwhm = np.zeros(self._shape)
+        fwhm = np.zeros(self.shape)
         fwhm_err = np.zeros_like(fwhm)
-        contrast = np.zeros(self._shape)
+        contrast = np.zeros(self.shape)
         contrast_err = np.zeros_like(contrast)
 
-        for i in range(self._shape[0]):
-            for j in range(self._shape[1]):
+        for i in range(self.shape[0]):
+            for j in range(self.shape[1]):
                 k = 0
                 success = False
 
@@ -193,7 +246,6 @@ class Analysis():
         
         if self.saveData:
             self.__save()
-        pass
 
     def full_refit_HF(self, attempts: int = 3, cut: int = 2, roll: int = 3, n: int = 5):
         """Multifiltering procedure to assure a succesful fitting of HF resolved resonance.
@@ -206,21 +258,21 @@ class Analysis():
         """
         guessed = self.__averaged_guess()
         # first peak
-        freq0 = np.zeros(self._shape)
+        freq0 = np.zeros(self.shape)
         freq0_err = np.zeros_like(freq0)
-        fwhm0 = np.zeros(self._shape)
+        fwhm0 = np.zeros(self.shape)
         fwhm0_err = np.zeros_like(fwhm0)
-        contrast0 = np.zeros(self._shape)
+        contrast0 = np.zeros(self.shape)
         contrast0_err = np.zeros_like(contrast0)
         # second peak
-        freq1 = np.zeros(self._shape) # std error of freq0
-        fwhm1 = np.zeros(self._shape)
+        freq1 = np.zeros(self.shape) # std error of freq0
+        fwhm1 = np.zeros(self.shape)
         fwhm1_err = np.zeros_like(fwhm1)
-        contrast1 = np.zeros(self._shape)
+        contrast1 = np.zeros(self.shape)
         contrast1_err = np.zeros_like(contrast1)
 
-        for i in range(self._shape[0]):
-            for j in range(self._shape[1]):
+        for i in range(self.shape[0]):
+            for j in range(self.shape[1]):
                 k = 0
                 success = False
 
@@ -229,8 +281,8 @@ class Analysis():
                         f, c = self.crop((i, j), cut)
                         d = self.rolling(c, roll)
                         ff, cc = self.random_ommit(n, f, d)
-                        guess0 = guessed[i, j].tolist()
-                        guess = guess0.extend([guess0[0], guess0[2]]) # complete guessed params for 2 res peaks
+                        guess = guessed[i, j].tolist()
+                        guess.extend([guess[0], guess[2]]) # complete guessed params for 2 res peaks
                         popt, pcov = curve_fit(HFLorentzian, ff, cc, p0=guess)
                         contrast0[i, j] = popt[0]
                         freq0[i,j] = popt[1]
@@ -268,7 +320,6 @@ class Analysis():
         
         if self.saveData:
             self.__save()
-        pass
 
     def full_refit_twotone(self, attempts: int = 3, cut: int = 2, roll: int = 3, n: int = 5):
         """Multifiltering procedure to assure a succesful fitting of two-tone-driven resonance, with a full spectrum, i.e. 3 resonances.
@@ -279,30 +330,30 @@ class Analysis():
             roll (int, optional): Window size for moving average (min 1). Defaults to 3.
             n (int, optional): Randomly ommits n points. Defaults to 5.
         """
-        guessed = self.__averaged_guess()
+        guessed = self.__averaged_guess(peak=1)
         # denominations follow QS3 convention fltr
         # left peak
-        freq0 = np.zeros(self._shape) # std error of freq1
-        fwhm0 = np.zeros(self._shape)
+        freq0 = np.zeros(self.shape) # std error of freq1
+        fwhm0 = np.zeros(self.shape)
         fwhm0_err = np.zeros_like(fwhm0)
-        contrast0 = np.zeros(self._shape)
+        contrast0 = np.zeros(self.shape)
         contrast0_err = np.zeros_like(contrast0)
         # central peak
-        freq1 = np.zeros(self._shape) 
+        freq1 = np.zeros(self.shape) 
         freq1_err = np.zeros_like(freq1)
-        fwhm1 = np.zeros(self._shape)
+        fwhm1 = np.zeros(self.shape)
         fwhm1_err = np.zeros_like(fwhm1)
-        contrast1 = np.zeros(self._shape)
+        contrast1 = np.zeros(self.shape)
         contrast1_err = np.zeros_like(contrast1)
         # right peak
-        freq2 = np.zeros(self._shape) # std error of freq1
-        fwhm2 = np.zeros(self._shape)
+        freq2 = np.zeros(self.shape) # std error of freq1
+        fwhm2 = np.zeros(self.shape)
         fwhm2_err = np.zeros_like(fwhm2)
-        contrast2 = np.zeros(self._shape)
+        contrast2 = np.zeros(self.shape)
         contrast2_err = np.zeros_like(contrast2)
 
-        for i in range(self._shape[0]):
-            for j in range(self._shape[1]):
+        for i in range(self.shape[0]):
+            for j in range(self.shape[1]):
                 k = 0
                 success = False
 
@@ -311,8 +362,8 @@ class Analysis():
                         f, c = self.crop((i, j), cut)
                         d = self.rolling(c, roll)
                         ff, cc = self.random_ommit(n, f, d)
-                        guess0 = guessed[i, j].tolist()
-                        guess = guess0.extend([guess0[0]/2, guess0[2], guess0[0]/2, guess0[2]]) # complete guessed params for 2 res peaks
+                        guess = guessed[i, j].tolist()
+                        guess.extend([guess[0]/2, guess[2], guess[0]/2, guess[2]]) # complete guessed params for 2 res peaks
                         popt, pcov = curve_fit(twoToneLorentzian, ff, cc, p0=guess)
                         # central peak values
                         contrast1[i, j] = popt[0]
@@ -367,10 +418,29 @@ class Analysis():
         
         if self.saveData:
             self.__save()
-        pass
+    # this method is still buggy and requires attention
+    def rectify_fit(self, data: np.ndarray):
+        rows, cols = data.shape
+        faults = []
 
-    def guess(self):
-        return self.__averaged_guess()
+        for row in range(1, rows - 1):
+            for col in range(1, cols - 1):
+                ref = data[row, col]
+                neighbors = [data[row-1, col], data[row+1, col], data[row, col-1], data[row, col+1]]
+                
+                if any(neighbor - ref >= 3e6 for neighbor in neighbors):
+                    faults.append((row, col))
+                    data[row, col] = ref - 3e6
+                elif any(neighbor - ref <= -3e6 for neighbor in neighbors):
+                    faults.append((row, col))
+                    data[row, col] = ref + 3e6
+        return data, faults
+
+    def guess(self, peak: int=0):
+        return self.__averaged_guess(peak)
+    
+    def get_fails(self, data: np.ndarray):
+        return self.__fails(data)
 
     
 def normalize(data: np.ndarray):

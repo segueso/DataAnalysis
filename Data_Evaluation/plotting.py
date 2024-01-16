@@ -1,23 +1,33 @@
 import os
+import sys
 
 from datetime import datetime
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-# class Plot():
+sys.path.append('..') # look for modules in parent directory
+from load_exp import Experiment
+from analysis import Analysis
 
-#     self.traces = ['ODMR Frequency', 
-#             'ODMR Error', 
-#             'ODMR FWHM', 
-#             'ODMR Contrast', 
-#             'ODMR Contrast Error', 
-#             'ODMR Count Rate', 
-#             'AFM Height', 
-#             'AFM TF Amplitude',
-#             'AFM TF Phase', 
-#             'AFM Frequency'
-#             ]
+# Calibration of stages:
+# RT => 300 K
+RT_Z_SCALING = 0.75*0.02/0.032
+RT_XY_SCALING = 7.5*3/2.08
+# LT => 6 K
+LT_Z_SCALING = 0.08*0.02/0.009
+LT_XY_SCALING = 1.2*3/1.25
+
+def plot_spectrum(name, a: Analysis, px: tuple):
+    f, c = a.get_trace(px)
+    plt.figure(figsize=(6, 3))
+    plt.title(f'ODMR Spectrum, pixel: {px}')
+    plt.plot(f*1e-9, c, '.-', color='tab:blue', alpha=.5, label='raw data')
+    plt.xlabel('$f$ (GHz)')
+    plt.ylabel('PL (a.u.)')
+    plt.legend()
+    plt.tight_layout()
+    plt.show()
 
 def plot_scan(name, data, extent, **kwargs):
     plt.figure()
@@ -27,6 +37,10 @@ def plot_scan(name, data, extent, **kwargs):
     plt.ylabel('y ($\mu$m)')
     plt.colorbar(label='f (GHz)')
     plt.show()
+
+def plot_scanset(name, data, extent):
+    fig = plt.figure()
+
 
 def saveFigure(path: str, name: str, dir_name: str='plots', timestamp: bool=False, extension: str=None):
     savedir = os.path.join(path, dir_name)

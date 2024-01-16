@@ -44,16 +44,51 @@ class Analysis():
         print('Missing pixels: ', len(nans))
         return nans
     
-    def __averaged_guess(self, peak: int=0):
+    def __single_guess(self, peak: int=0, px: tuple=None, dset: int=0):
+        row, col = px
+        if dset==0:
+            contrast = np.clip(self.mean_neighbors((row, col), self.data[f'odmr:contrast{peak}']), 0, 1)
+            res = self.mean_neighbors((row, col), self.data[f'odmr:resonanceFrequency{peak}'])
+            fwhm = np.clip(self.mean_neighbors((row, col), self.data[f'odmr:FWHM{peak}']), 150e3, abs(self._freq[row, col][-1]-self._freq[row, col][0])*2/3)
+            return contrast, res, fwhm
+        elif dset==1:
+            contrast = self.mean_neighbors((row, col), self.newFit[f'odmr:contrast{peak}'])
+            res = self.mean_neighbors((row, col), self.newFit[f'odmr:resonanceFrequency{peak}'])
+            fwhm = self.mean_neighbors((row, col), self.newFit[f'odmr:FWHM{peak}'])
+            return contrast, res, fwhm
+        else:
+            raise ValueError('Invalid dset value. It should be 0 or 1.')
+
+    def __averaged_guess(self, peak: int=0, dset: int=0):
+        """Returns ndarray with guess parameters for a lorentzian peak
+
+        Args:
+            peak (int, optional): Resonance peak to gain guess from. Defaults to 0.
+            dset (int, optional): Data set to gain guess from. 0: QS3, 1: refitted data. Defaults to 0.
+
+        Returns:
+            ndarray: averaged guessed values from nearest neighbors of shape: (Analysis().shape[0], Analysis().shape[1], 3)
+        """
         guess = np.zeros((self.shape[0], self.shape[1], 3))
 
         for i in range(self.shape[0]):
             for j in range(self.shape[1]):
-                guess[i, j][0] = self.mean_neighbors((i, j), self.data[f'odmr:contrast{peak}'])
-                guess[i, j][1] = self.mean_neighbors((i, j), self.data[f'odmr:resonanceFrequency{peak}'])
-                guess[i, j][2] = self.mean_neighbors((i, j), self.data[f'odmr:FWHM{peak}'])
-         
+                # guess[i, j][0] = np.clip(self.mean_neighbors((i, j), self.data[f'odmr:contrast{peak}']), 0, 1)
+                # guess[i, j][1] = self.mean_neighbors((i, j), self.data[f'odmr:resonanceFrequency{peak}'])
+                # guess[i, j][2] = np.clip(self.mean_neighbors((i, j), self.data[f'odmr:FWHM{peak}']), 150e3, abs(self._freq[i, j][-1]-self._freq[i, j][0])/2)
+                guess[i, j][0], guess[i, j][1], guess[i, j][2] = self.__single_guess(peak, (i, j), dset)
         return guess
+    
+    # def __postfit_guess(self, peak: int=0):
+    #     guess = np.zeros((self.shape[0], self.shape[1], 3))
+
+    #     for i in range(self.shape[0]):
+    #         for j in range(self.shape[1]):
+    #             # guess[i, j][0] = self.mean_neighbors((i, j), self.newFit[f'odmr:contrast{peak}'])
+    #             # guess[i, j][1] = self.mean_neighbors((i, j), self.newFit[f'odmr:resonanceFrequency{peak}'])
+    #             # guess[i, j][2] = self.mean_neighbors((i, j), self.newFit[f'odmr:FWHM{peak}'])
+    #             guess[i, j][0], guess[i, j][1], guess[i, j][2] = self.__single_guess(peak, (i, j), 1)
+    #     return guess
 
     def __save(self):
         pass
@@ -117,7 +152,7 @@ class Analysis():
             self.extent = tuple(extent)
             self.shape = tuple(shape)
         
-    def crop(self, px: tuple, cut: int=1):
+    def crop(self, px: tuple, cut: int=0):
         row = px[0]
         column = px[1]
         if cut == 0:
@@ -176,13 +211,22 @@ class Analysis():
         av = []
         row, col = pt
         rows, cols = data.shape
+        neighbors = [(row-1, col), (row+1, col), (row, col-1), (row, col+1), 
+                     (row-1, col-1), (row-1, col+1,), (row+1, col-1), (row+1, col+1)]
 
-        for i, j in [(row-1, col), (row+1, col), (row, col-1), (row, col+1)]:
+        for i, j in neighbors:
             if 0 <= i < rows and 0 <= j < cols and not np.isnan(data[i, j]):
                 av.append(data[i, j])
-
         return np.mean(av)
 
+    def guess(self, peak: int=0, set: int=0):
+        return self.__averaged_guess(peak, set)
+        # if set == 0:
+        #     return self.__averaged_guess(peak, set)
+        # elif set == 1:
+        #     return self.__postfit_guess(peak)
+        # else:
+        #     raise ValueError('Invalid set. It should be 0 or 1.')
     
     def missing_pixels(self):
         pass
@@ -190,8 +234,25 @@ class Analysis():
     def missing_pixels_HF(self):
         pass
 
-    def missing_pixels_twotone(self):
-        pass
+    def missing_pixels_twotone(self, pxs: list):
+        for px in pxs:
+            row, col = px
+            guess = list(self.__single_guess(peak=1, px=px, dset=1))
+            guess.extend([guess[0]/2, guess[2], guess[0]/2, guess[2]])
+            print(guess)
+            f, c = self.crop(px, 0)
+            d = self.rolling(c, 3)
+            ff, cc = self.random_ommit(1, f, d)
+            bounds = ((0, -np.inf, 100e3, 0, 100e3, 0, 100e3), (0.5, np.inf, 2e6, 0.5, 2e6, 0.5, 2e6))
+            popt, pcov = curve_fit(twoToneLorentzian, ff, cc, p0=guess, bounds=bounds)
+            errors = np.sqrt(np.diag(pcov))
+            # order corresponding to QS3 convention left, central, right
+            entry = [popt[1]-3e6, errors[1], popt[6], errors[6], popt[5], errors[5], 
+                     popt[1], errors[1], popt[2], errors[2], popt[0], errors[0],
+                     popt[1]+3e6, errors[1], popt[4], errors[4], popt[3], errors[3]]
+            for i, key in enumerate(self.newFit.keys()):
+                self.newFit[key][row, col] = entry[i]
+            print(f'Fit values for pixel {px} succesfully replaced.')
 
     def full_refit(self, attempts: int = 3, cut: int = 2, roll: int = 3, n: int = 5):
         """Multifiltering procedure to assure a succesful fitting of single resonance.
@@ -317,11 +378,9 @@ class Analysis():
                        'odmr:FWHM_err1': fwhm1_err,
                        'odmr:contrast1': contrast1,
                        'odmr:contrast_err1': contrast1_err}
-        
-        if self.saveData:
-            self.__save()
 
-    def full_refit_twotone(self, attempts: int = 3, cut: int = 2, roll: int = 3, n: int = 5):
+
+    def full_refit_twotone(self, attempts: int = 1, cut: int = 2, roll: int = 3, n: int = 5, dset: int=0, expl_guess: np.ndarray=None):
         """Multifiltering procedure to assure a succesful fitting of two-tone-driven resonance, with a full spectrum, i.e. 3 resonances.
 
         Args:
@@ -329,8 +388,18 @@ class Analysis():
             cut (int, optional): Points to ommit at beginning and end of spectrum. Defaults to 2.
             roll (int, optional): Window size for moving average (min 1). Defaults to 3.
             n (int, optional): Randomly ommits n points. Defaults to 5.
+            dset (int, optional): data set to averaged over for guessed parameters, from __single_guess() method.
+            expl_guess (ndarray, optional): if given, serves as starting values for the fit procedure 
         """
-        guessed = self.__averaged_guess(peak=1)
+        guessed = self.__averaged_guess(peak=1, dset=dset)
+        # if dset == 0:
+        #     guessed = self.__averaged_guess(peak=1)
+        # elif dset == 1:
+        #     guessed = self.__postfit_guess(peak=1)
+        # else:
+        #     raise ValueError('Invalid dset. It should be 0 or 1.')
+        if expl_guess is not None:
+            guessed = expl_guess
         # denominations follow QS3 convention fltr
         # left peak
         freq0 = np.zeros(self.shape) # std error of freq1
@@ -364,7 +433,9 @@ class Analysis():
                         ff, cc = self.random_ommit(n, f, d)
                         guess = guessed[i, j].tolist()
                         guess.extend([guess[0]/2, guess[2], guess[0]/2, guess[2]]) # complete guessed params for 2 res peaks
-                        popt, pcov = curve_fit(twoToneLorentzian, ff, cc, p0=guess)
+                        # bounds fmt ((I0_min, x0_min, gamma0_min, I1_min, gamma1_min, I2_min, gamma2_min), (I0_max, x0_max, gamma0_max, I1_max, gamma1_max, I2_max, gamma2_max))
+                        bounds = ((0, guess[1]-3e6, 100e3, 0, 100e3, 0, 100e3), (0.5, guess[1]+3e6, 2e6, 0.5, 2e6, 0.5, 2e6))
+                        popt, pcov = curve_fit(twoToneLorentzian, ff, cc, p0=guess, bounds=bounds)
                         # central peak values
                         contrast1[i, j] = popt[0]
                         freq1[i,j] = popt[1]
@@ -391,7 +462,7 @@ class Analysis():
                         fwhm0_err[i, j] = errors[4]
                         success = True
                     except Exception as e:
-                        print(f'Failed at attempt {k+1}/{attempts}. Retrying. Error: {e}')
+                        print(f'Pixel {i, j} failed at attempt {k+1}/{attempts}. Error: {e}')
                         k += 1
                         
                 if not success:
@@ -415,54 +486,73 @@ class Analysis():
                        'odmr:FWHM_err2': fwhm2_err,
                        'odmr:contrast2': contrast2,
                        'odmr:contrast_err2': contrast2_err}
-        
-        if self.saveData:
-            self.__save()
-    # this method is still buggy and requires attention
-    def rectify_fit(self, data: np.ndarray):
+
+    def get_pixels(self, data: np.ndarray, tol: float=2.5e6):
+        pxs = []
         rows, cols = data.shape
-        faults = []
 
-        for row in range(1, rows - 1):
-            for col in range(1, cols - 1):
-                ref = data[row, col]
-                neighbors = [data[row-1, col], data[row+1, col], data[row, col-1], data[row, col+1]]
-                
-                if any(neighbor - ref >= 3e6 for neighbor in neighbors):
-                    faults.append((row, col))
-                    data[row, col] = ref - 3e6
-                elif any(neighbor - ref <= -3e6 for neighbor in neighbors):
-                    faults.append((row, col))
-                    data[row, col] = ref + 3e6
-        return data, faults
-
-    def guess(self, peak: int=0):
-        return self.__averaged_guess(peak)
-    
+        for row in range(rows-1):
+            for col in range(cols-1):
+                ref = self.mean_neighbors((row, col), data)
+                if abs(data[row, col] - ref) > tol:
+                    pxs.append((row, col))
+        print('Fishy fits: ', pxs)
+        return pxs
+        
     def get_fails(self, data: np.ndarray):
         return self.__fails(data)
+    
+    def get_trace(self, px: tuple):
+        row, col = px
+        return self._freq[row, col], self._contrast[row, col]
+
+    # this method is still buggy and requires attention
+    def rectify_fit(self, data: np.ndarray, exp: int, peak: int=0, ltol: float=1.5e6, utol: float=3e6, step: float=0.5e6):
+        n = int(abs(utol-ltol)/step)+1
+        iter = np.linspace(utol, ltol, n)
+        
+        # single resonance
+        if exp == 0:
+            pass
+        # HF
+        elif exp == 1:
+            pass    
+        # two tone
+        elif exp == 2: 
+            for tol in iter:
+                redo = self.get_pixels(self.newFit[f'odmr:resonanceFrequency{peak}'], tol=tol)
+                l = len(redo)
+                while l != 0:
+                    self.missing_pixels_twotone
+                    redo = self.get_pixels(self.newFit[f'odmr:resonanceFrequency{peak}'], tol=tol)
+                    l = len(redo)
+        else:
+            raise ValueError('Invalid exp value. It should be 0, 1 or 2')
+
+                
+
 
     
-def normalize(data: np.ndarray):
-    """Normalizaion of NV fluorescence in case of missing reference trace
+# def normalize(data: np.ndarray):
+#     """Normalizaion of NV fluorescence in case of missing reference trace
 
-    Args:
-        data (np.ndarray): _description_
+#     Args:
+#         data (np.ndarray): _description_
 
-    Returns:
-        _type_: _description_
-    """
-    norm_data = data / np.mean(data[:11])
-    return norm_data
+#     Returns:
+#         _type_: _description_
+#     """
+#     norm_data = data / np.mean(data[:11])
+#     return norm_data
 
-def ommit(data: np.ndarray, frequency: np.ndarray, points: tuple):
-    """ommit explicit points in a data array and its corresponding frequency array.
-    Use only for small amount of points"""
-    ret_data = data.tolist()
-    ret_freq = frequency.tolist()
-    print(len(ret_data))
-    for i in points:
-        print(i)
-        ret_data.pop(i)
-        ret_freq.pop(i)
-    return np.asarray(ret_data), np.asarray(ret_freq)
+# def ommit(data: np.ndarray, frequency: np.ndarray, points: tuple):
+#     """ommit explicit points in a spectrum array and its corresponding frequency array.
+#     Use only for small amount of points"""
+#     ret_data = data.tolist()
+#     ret_freq = frequency.tolist()
+#     print(len(ret_data))
+#     for i in points:
+#         print(i)
+#         ret_data.pop(i)
+#         ret_freq.pop(i)
+#     return np.asarray(ret_data), np.asarray(ret_freq)

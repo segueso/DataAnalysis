@@ -42,7 +42,7 @@ class Experiment:
         self.pulse_file = None  # in seq/src
 
         # extra variables that are useful to have
-        self.image_size = None
+        self.image_size = None                  
         self.exp_name = None
         self.exp_t = None  # experiment time array (integers from 1 to n for n points from the trace)
         self.scope_t = None  # scope time array (integers from 1 to n for n points from the scope)

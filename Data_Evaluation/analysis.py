@@ -10,6 +10,17 @@ from copy import deepcopy
 sys.path.append('..') # look for modules in parent directory
 from load_exp import Experiment
 
+# Calibration of stages:
+RT = 295 # K
+RT_Z_SCALING = 0.75*0.02/0.032 # um/V
+RT_XY_SCALING = 7.5*3/2.08 # um/V
+V_RT = 3 # V, max Voltage at RT w/o gain (4V)
+
+LT = 11.922 # K
+LT_Z_SCALING = 0.08*0.02/0.009 # um/V
+LT_XY_SCALING = 1.2*3/1.25 # um/V
+V_LT = 7.5 # V, max Voltage at LT w/o gain (10V)
+
 lorentzian = lambda x, I, x0, gamma:1 - I * (gamma / 2)**2 / ((x - x0)**2 + (gamma / 2)**2)
 HFLorentzian = lambda x, I0, x0, gamma0, I1, gamma1: 1 - I0 * (gamma0 / 2)**2 / ((x - x0)**2 + (gamma0 / 2)**2) - I1 * (gamma1 / 2)**2 / ((x - (x0+3e6))**2 + (gamma1 / 2)**2)
 twoToneLorentzian = lambda x, I0, x0, gamma0, I1, gamma1, I2, gamma2: lorentzian(x, I0, x0, gamma0) + lorentzian(x, I1, x0+3e6, gamma1) + lorentzian(x, I2, x0-3e6, gamma2) - 2
@@ -26,6 +37,7 @@ class Analysis():
         self._ref = exp.exp_dict['ref']
         self._contrast = exp.exp_dict['contrast']
         self._keys = exp.data.keys()
+        self._extentWarning = False
 
         self.data = self._original.copy() # will change after crop
         self.extent = deepcopy(self._extent) # will change after crop
@@ -34,7 +46,9 @@ class Analysis():
 
         self.saveData = False
         self.savePlots = False
+        self.temp = 300.0
 
+    ### Private methods
     def __fails(self, data: np.ndarray):
         nans = []
         for i in range(len(data)):
@@ -89,12 +103,30 @@ class Analysis():
     #             # guess[i, j][2] = self.mean_neighbors((i, j), self.newFit[f'odmr:FWHM{peak}'])
     #             guess[i, j][0], guess[i, j][1], guess[i, j][2] = self.__single_guess(peak, (i, j), 1)
     #     return guess
+    def __xy_voltage_interpolation(self):
+        return V_LT + (self.temp - LT) / (RT - LT) * (V_RT - V_LT)
 
+    def __xy_range_interpolation(self):
+        """Based on QS3 method & Patrick's implementation following official attocube documentation (07.2021). 
+        Interpolates based on the voltage limits and their corresponding scan range limits, calibrated manually in the setup.
+        """
+        rRT = V_RT * RT_XY_SCALING # calibrated range, based on max. voltage
+        rLT = V_LT * LT_XY_SCALING 
+        vT = self.__xy_voltage_interpolation() # max voltage at current temperature
+
+        return vT * (rLT / V_LT + (self.temp - LT) / (RT - LT) * (rRT / V_RT - rLT / V_LT))
+    
     def __save(self):
         pass
 
+    ### Public methods
+    ## set & update class properties
     def updateDataPath(self, path: str = None):
         pass
+        
+    def set_temp(self, temp: float):
+        self.temp = temp
+        print('Temperature for analysis set to ', temp, ' K')
 
     def save(self, save: bool):
         self.saveData = save
@@ -104,9 +136,23 @@ class Analysis():
         self.data = self._original.copy()
         self.extent = deepcopy(self._extent)
         self.shape = deepcopy(self._shape)
+        print('INFO: Original scan size & extent were reset.')
 
+    ## inquiring methods
     def get_lines(self):
         return (0, self.shape[0], 0, self.shape[1])
+    
+    ## simple data manipulation
+    def extent_interpolation(self):
+        """Updates the (metric) extent of the scan, by interpolating over the temperature
+
+        Args:
+            extent (tuple): _description_
+        """
+        print('Transforming into metric extent at ', self.temp, ' K.')
+        # If the temperature is not correct, revert to original and set the intended temperature.
+        xy_scaling = (self.__xy_range_interpolation() - 0) / (self.__xy_voltage_interpolation() - 0)
+        self.extent = tuple([z * xy_scaling for z in self.extent])
 
     def crop_scan(self, axis: int, end: bool = True, line: int = None):
         """Truncates the scan data when the measurement was interrupted before finishing
@@ -218,7 +264,8 @@ class Analysis():
             if 0 <= i < rows and 0 <= j < cols and not np.isnan(data[i, j]):
                 av.append(data[i, j])
         return np.mean(av)
-
+    
+    ## fitting
     def guess(self, peak: int=0, set: int=0):
         return self.__averaged_guess(peak, set)
         # if set == 0:
@@ -229,9 +276,11 @@ class Analysis():
         #     raise ValueError('Invalid set. It should be 0 or 1.')
     
     def missing_pixels(self):
+        #TODO: implement simial method as missing_-pixels_twotone()
         pass
 
     def missing_pixels_HF(self):
+        #TODO: implement simial method as missing_-pixels_twotone()
         pass
 
     def missing_pixels_twotone(self, pxs: list):
@@ -379,7 +428,6 @@ class Analysis():
                        'odmr:contrast1': contrast1,
                        'odmr:contrast_err1': contrast1_err}
 
-
     def full_refit_twotone(self, attempts: int = 1, cut: int = 2, roll: int = 3, n: int = 5, dset: int=0, expl_guess: np.ndarray=None):
         """Multifiltering procedure to assure a succesful fitting of two-tone-driven resonance, with a full spectrum, i.e. 3 resonances.
 
@@ -506,7 +554,7 @@ class Analysis():
         row, col = px
         return self._freq[row, col], self._contrast[row, col]
 
-    # this method is still buggy and requires attention
+    # this method is still buggy and requires attention, e.g. data apparently not needed(?)
     def rectify_fit(self, data: np.ndarray, exp: int, peak: int=0, ltol: float=1.5e6, utol: float=3e6, step: float=0.5e6):
         n = int(abs(utol-ltol)/step)+1
         iter = np.linspace(utol, ltol, n)
@@ -522,10 +570,12 @@ class Analysis():
             for tol in iter:
                 redo = self.get_pixels(self.newFit[f'odmr:resonanceFrequency{peak}'], tol=tol)
                 l = len(redo)
+                print(l)
                 while l != 0:
-                    self.missing_pixels_twotone
+                    self.missing_pixels_twotone(redo)
                     redo = self.get_pixels(self.newFit[f'odmr:resonanceFrequency{peak}'], tol=tol)
                     l = len(redo)
+                    print(l)
         else:
             raise ValueError('Invalid exp value. It should be 0, 1 or 2')
 

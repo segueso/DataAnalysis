@@ -17,17 +17,21 @@ class Scalar:
     """loads scalar data file (the most important data from a 2D measurement)
     can be used for quick data checking/manipulations, but also as a subclass for the experiment
     """
-    def __init__(self, folder):
+    def __init__(self, folder, fit: bool):
         with h5py.File(os.path.join(folder, 'scalarData.h5'), 'r') as f:
             # List all groups
-            data_key = list(f.keys())[0]
-            self.scalar_data = np.array(f[data_key])
+            if not fit:
+                data_key = list(f.keys())[0]
+                self.scalar_data = np.array(f[data_key])
+            elif fit:
+                data_key = list(f.keys())[1]
+                self.scalar_data = np.array(f[data_key])
         self.data = dictafy(self.scalar_data)
 
 
 class Experiment:
     """loads a QS3 data set (WIP,since many of the less important data is barely used/needed)"""
-    def __init__(self, folder):
+    def __init__(self, folder, fit: bool=False):
         self.IVC = 1e4
         self.folder = folder
         print('Opening QS3 experiment from', self.folder)
@@ -49,7 +53,7 @@ class Experiment:
         self.pulse_seq_name = None
         self.pulse_file_name = None
 
-        self.scalar_class = Scalar(self.folder)
+        self.scalar_class = Scalar(self.folder, fit)
         self.scalar_data = self.scalar_class.scalar_data
         self.data = self.scalar_class.data
         self.load_jsons() ## load images

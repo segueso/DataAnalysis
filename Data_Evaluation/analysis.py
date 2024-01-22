@@ -2,6 +2,7 @@ import h5py
 import json
 import os
 import sys
+import uncertainties
 
 import numpy as np
 from scipy.optimize import curve_fit
@@ -45,6 +46,7 @@ class Analysis():
         self.newFit = None
 
         self.saveData = False
+        self.savePath = exp.folder
         self.savePlots = False
         self.temp = 300.0
 
@@ -116,21 +118,75 @@ class Analysis():
 
         return vT * (rLT / V_LT + (self.temp - LT) / (RT - LT) * (rRT / V_RT - rLT / V_LT))
     
-    def __save(self):
+    def __outputShape(self, shape: tuple, peaks: int=1, name='odmr'):
+        """generates dict containing numpy.dtype arrays, following the QS3 convention 
+        to store refitted data conviniently together with the original one.
+
+        Args:
+            shape (tuple): resolution of scan, i.e., number of pixels
+            peaks (int, optional): number of peaks in the spectrum. Defaults to 1.
+            name (str, optional): experiment name. Defaults to 'odmr'.
+
+        Returns:
+            dict: containing data array, filled with 'Nans', numpy.dtype and units for all peaks
+        """
+        scalar_dtype = []
+        scalar_units = []
+        for i in range(peaks):
+            scalar_dtype.extend([
+                (f'{name}:resonanceFrequency{i}', np.float64),
+                (f'{name}:resonanceFrequency_err{i}', np.float64),
+                (f'{name}:FWHM{i}', np.float64),
+                (f'{name}:FWHM_err{i}', np.float64),
+                (f'{name}:contrast{i}', np.float64),
+                (f'{name}:contrast_err{i}', np.float64),
+            ])
+            scalar_units.extend(['Hz', 'Hz', 'Hz', 'Hz', '', ''])
+
+        scalar_default = np.full(shape=shape, fill_value=np.nan, dtype=scalar_dtype)
+
+        return {
+            'scalar_default': scalar_default,
+            'scalar_dtype': scalar_dtype,
+            'scalar_units': scalar_units,
+            }
+
+    def __save(self, name='refit'):
+        hf5_file = h5py.File(os.path.join(self.savePath, 'scalarData.h5'), mode='a', libver='earliest')
+
+        try:
+            hf5_file.create_dataset(name, np.shape(self.newFit), dtype=self.__outputShape((1, ))['scalar_dtype'], data=self.newFit)
+        except ValueError:
+            # data set already exist >> overwrite
+            del hf5_file[name]
+            hf5_file.create_dataset(name, np.shape(self.newFit), dtype=self.__outputShape((1,))['scalar_dtype'], data=self.newFit)
+
+        hf5_file.flush()
+        hf5_file.close()
         pass
 
     ### Public methods
     ## set & update class properties
     def updateDataPath(self, path: str = None):
-        pass
+        self.savePath = path
+        print('New path for data storage: \n\t', self.savePath)
         
     def set_temp(self, temp: float):
         self.temp = temp
         print('Temperature for analysis set to ', temp, ' K')
 
-    def save(self, save: bool):
+    def set_save(self, save: bool):
         self.saveData = save
-        pass
+
+    def save_refit(self):
+        if self.saveData:
+            try:
+                self.__save()
+                print('Saved refitted data to: \n\t', self.savePath)
+            except Exception as e:
+                print('Failed to save refitted data. Error: ', e)
+        else:
+            print('Nothing to be done. To save change the save status of the class.')
 
     def reset_original(self):
         self.data = self._original.copy()
@@ -313,12 +369,16 @@ class Analysis():
             n (int, optional): Randomly ommits n points. Defaults to 5.
         """
         guess = self.__averaged_guess()
-        freq = np.zeros(self.shape)
-        freq_err = np.zeros_like(freq)
-        fwhm = np.zeros(self.shape)
-        fwhm_err = np.zeros_like(fwhm)
-        contrast = np.zeros(self.shape)
-        contrast_err = np.zeros_like(contrast)
+        # freq = np.zeros(self.shape)
+        # freq_err = np.zeros_like(freq)
+        # fwhm = np.zeros(self.shape)
+        # fwhm_err = np.zeros_like(fwhm)
+        # contrast = np.zeros(self.shape)
+        # contrast_err = np.zeros_like(contrast)
+
+        print(self.shape)
+        output = self.__outputShape(shape=self.shape, peaks=1)
+        self.newFit = np.full(self.shape, np.nan, dtype=output['scalar_dtype'])
 
         for i in range(self.shape[0]):
             for j in range(self.shape[1]):
@@ -331,31 +391,35 @@ class Analysis():
                         d = self.rolling(c, roll)
                         ff, cc = self.random_ommit(n, f, d)
                         popt, pcov = curve_fit(lorentzian, ff, cc, p0=guess[i, j].tolist())
-                        contrast[i, j] = popt[0]
-                        freq[i,j] = popt[1]
-                        fwhm[i, j] = popt[2]
+                        values = np.array(uncertainties.correlated_values(popt, pcov))
+
+                        # check physicality of fit at resonance
+                        if not 2.5e9 < values[1].nominal_value < 3e9:
+                            raise RuntimeError
+                        if values[1].std_dev > 10e6:
+                            raise RuntimeError
                         
-                        errors = np.sqrt(np.diag(pcov))
-                        contrast_err[i, j] = errors[0]
-                        freq_err[i, j] = errors[1]
-                        fwhm_err[i, j] = errors[2]
+                        self.newFit['odmr:resonanceFrequency0'][i, j] = values[1].nominal_value
+                        self.newFit['odmr:resonanceFrequency_err0'][i, j] = values[1].std_dev
+                        self.newFit['odmr:FWHM0'][i, j] = values[2].nominal_value
+                        self.newFit['odmr:FWHM_err0'][i, j] = values[2].std_dev
+                        self.newFit['odmr:contrast0'][i, j] = values[0].nominal_value
+                        self.newFit['odmr:contrast_err0'][i, j] = values[0].std_dev
+
                         success = True
                     except Exception as e:
-                        print(f'Failed at attempt {k+1}/{attempts}. Retrying. Error: {e}')
+                        print(f'({i, j}) failed at attempt {k+1}/{attempts}. Retrying. \n\tError: {e}')
                         k += 1
                         
                 if not success:
                     print('Unable to fit pixel ', (i, j))
-        
-        self.newFit = {'odmr:resonanceFrequency0': freq,
-                       'odmr:resonanceFrequency_err0': freq_err,
-                       'odmr:FWHM0': fwhm,
-                       'odmr:FWHM_err0': fwhm_err,
-                       'odmr:contrast0': contrast,
-                       'odmr:contrast_err0': contrast_err}
-        
-        if self.saveData:
-            self.__save()
+                    self.newFit['odmr:resonanceFrequency0'][i, j] = np.nan
+                    self.newFit['odmr:resonanceFrequency_err0'][i, j] = np.nan
+                    self.newFit['odmr:FWHM0'][i, j] = np.nan
+                    self.newFit['odmr:FWHM_err0'][i, j] = np.nan
+                    self.newFit['odmr:contrast0'][i, j] = np.nan
+                    self.newFit['odmr:contrast_err0'][i, j] = np.nan
+
 
     def full_refit_HF(self, attempts: int = 3, cut: int = 2, roll: int = 3, n: int = 5):
         """Multifiltering procedure to assure a succesful fitting of HF resolved resonance.
@@ -380,6 +444,9 @@ class Analysis():
         fwhm1_err = np.zeros_like(fwhm1)
         contrast1 = np.zeros(self.shape)
         contrast1_err = np.zeros_like(contrast1)
+
+        output = self.__outputShape(shape=self.shape, peaks=1)
+        self.newFit = np.full(self.shape, np.nan, dtype=output['scalar_dtype'])
 
         for i in range(self.shape[0]):
             for j in range(self.shape[1]):

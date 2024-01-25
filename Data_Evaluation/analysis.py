@@ -38,6 +38,8 @@ class Analysis():
         self._ref = exp.exp_dict['ref']
         self._contrast = exp.exp_dict['contrast']
         self._keys = exp.data.keys()
+        self._units = exp.imageMeta_data['units']
+        self._rect = exp.imageMeta_data['rect']
         self._extentWarning = False
 
         self.data = self._original.copy() # will change after crop
@@ -66,12 +68,12 @@ class Analysis():
             contrast = np.clip(self.mean_neighbors((row, col), self.data[f'odmr:contrast{peak}']), 0, 1)
             res = self.mean_neighbors((row, col), self.data[f'odmr:resonanceFrequency{peak}'])
             fwhm = np.clip(self.mean_neighbors((row, col), self.data[f'odmr:FWHM{peak}']), 150e3, abs(self._freq[row, col][-1]-self._freq[row, col][0])*2/3)
-            return contrast, res, fwhm
+            return abs(contrast), abs(res), abs(fwhm)
         elif dset==1:
             contrast = self.mean_neighbors((row, col), self.newFit[f'odmr:contrast{peak}'])
             res = self.mean_neighbors((row, col), self.newFit[f'odmr:resonanceFrequency{peak}'])
             fwhm = self.mean_neighbors((row, col), self.newFit[f'odmr:FWHM{peak}'])
-            return contrast, res, fwhm
+            return abs(contrast), abs(res), abs(fwhm)
         else:
             raise ValueError('Invalid dset value. It should be 0 or 1.')
 
@@ -89,22 +91,9 @@ class Analysis():
 
         for i in range(self.shape[0]):
             for j in range(self.shape[1]):
-                # guess[i, j][0] = np.clip(self.mean_neighbors((i, j), self.data[f'odmr:contrast{peak}']), 0, 1)
-                # guess[i, j][1] = self.mean_neighbors((i, j), self.data[f'odmr:resonanceFrequency{peak}'])
-                # guess[i, j][2] = np.clip(self.mean_neighbors((i, j), self.data[f'odmr:FWHM{peak}']), 150e3, abs(self._freq[i, j][-1]-self._freq[i, j][0])/2)
                 guess[i, j][0], guess[i, j][1], guess[i, j][2] = self.__single_guess(peak, (i, j), dset)
         return guess
     
-    # def __postfit_guess(self, peak: int=0):
-    #     guess = np.zeros((self.shape[0], self.shape[1], 3))
-
-    #     for i in range(self.shape[0]):
-    #         for j in range(self.shape[1]):
-    #             # guess[i, j][0] = self.mean_neighbors((i, j), self.newFit[f'odmr:contrast{peak}'])
-    #             # guess[i, j][1] = self.mean_neighbors((i, j), self.newFit[f'odmr:resonanceFrequency{peak}'])
-    #             # guess[i, j][2] = self.mean_neighbors((i, j), self.newFit[f'odmr:FWHM{peak}'])
-    #             guess[i, j][0], guess[i, j][1], guess[i, j][2] = self.__single_guess(peak, (i, j), 1)
-    #     return guess
     def __xy_voltage_interpolation(self):
         return V_LT + (self.temp - LT) / (RT - LT) * (V_RT - V_LT)
 
@@ -118,7 +107,7 @@ class Analysis():
 
         return vT * (rLT / V_LT + (self.temp - LT) / (RT - LT) * (rRT / V_RT - rLT / V_LT))
     
-    def __outputShape(self, shape: tuple, peaks: int=1, name='odmr'):
+    def __outputShape(self, shape: tuple, peaks: int, name='odmr'):
         """generates dict containing numpy.dtype arrays, following the QS3 convention 
         to store refitted data conviniently together with the original one.
 
@@ -151,19 +140,29 @@ class Analysis():
             'scalar_units': scalar_units,
             }
 
-    def __save(self, name='refit'):
+    def __save(self, name:str, peaks: int):
         hf5_file = h5py.File(os.path.join(self.savePath, 'scalarData.h5'), mode='a', libver='earliest')
 
         try:
-            hf5_file.create_dataset(name, np.shape(self.newFit), dtype=self.__outputShape((1, ))['scalar_dtype'], data=self.newFit)
+            hf5_file.create_dataset(name, np.shape(self.newFit), dtype=self.__outputShape((1, ), peaks)['scalar_dtype'], data=self.newFit)
         except ValueError:
             # data set already exist >> overwrite
             del hf5_file[name]
-            hf5_file.create_dataset(name, np.shape(self.newFit), dtype=self.__outputShape((1,))['scalar_dtype'], data=self.newFit)
+            hf5_file.create_dataset(name, np.shape(self.newFit), dtype=self.__outputShape((1,), peaks)['scalar_dtype'], data=self.newFit)
 
         hf5_file.flush()
         hf5_file.close()
-        pass
+
+    def __save_meta(self, name:str):
+        newRect = self._rect.copy()
+        newRect['size'] = [abs(self.extent[1] - self.extent[0])*1e-6,
+                           abs(self.extent[3] - self.extent[2])*1e-6]
+        newRect['center'] = [(self.extent[0]*1e-6 + newRect['size'][0]/2),
+                             (self.extent[2]*1e-6 + newRect['size'][1]/2)]
+        newMeta = {'units': self._units,
+                   'rect': newRect}
+        with open(os.path.join(self.savePath, name+'_imageMeta.json'), 'w') as file:
+            json.dump(newMeta, file, indent=4)
 
     ### Public methods
     ## set & update class properties
@@ -178,10 +177,11 @@ class Analysis():
     def set_save(self, save: bool):
         self.saveData = save
 
-    def save_refit(self):
+    def save_refit(self, peaks:int, name='refit'):
         if self.saveData:
             try:
-                self.__save()
+                self.__save(name, peaks)
+                self.__save_meta(name)
                 print('Saved refitted data to: \n\t', self.savePath)
             except Exception as e:
                 print('Failed to save refitted data. Error: ', e)
@@ -322,40 +322,133 @@ class Analysis():
         return np.mean(av)
     
     ## fitting
-    def guess(self, peak: int=0, set: int=0):
-        return self.__averaged_guess(peak, set)
-        # if set == 0:
-        #     return self.__averaged_guess(peak, set)
-        # elif set == 1:
-        #     return self.__postfit_guess(peak)
-        # else:
-        #     raise ValueError('Invalid set. It should be 0 or 1.')
+    def guess(self, peak: int=0, dset: int=0):
+        return self.__averaged_guess(peak, dset)
     
-    def missing_pixels(self):
+    def missing_pixels(self, pxs: list):
         #TODO: implement simial method as missing_-pixels_twotone()
-        pass
+        if len(pxs)==0:
+            print('No more fits failed!')
+            pass
+        for px in pxs:
+            row, col = px
+            guess = list(self.__single_guess(peak=0, px=px, dset=1))
+            # print(guess)
+            f, c = self.crop(px, 0)
+            d = self.rolling(c, 3)
+            ff, cc = self.random_ommit(1, f, d)
+            bounds = ((0, -np.inf, 100e3, 0, 100e3), (0.5, np.inf, 3e6, 0.5, 3e6))
+            try:
+                popt, pcov = curve_fit(lorentzian, ff, cc, p0=guess, bounds=bounds)
+                values = np.array(uncertainties.correlated_values(popt, pcov))
+                # errors = np.sqrt(np.diag(pcov))
+                # order corresponding to QS3 convention left, central, right
+                entry = [values[1].nominal_value,
+                        values[1].std_dev,
+                        values[2].nominal_value,
+                        values[2].std_dev,
+                        values[0].nominal_value,
+                        values[0].std_dev,
+                        values[1].nominal_value + 3e6,
+                        values[1].std_dev,
+                        values[4].nominal_value,
+                        values[4].std_dev,
+                        values[3].nominal_value,
+                        values[3].std_dev]
+            except ValueError:
+                print(f'Falied replacement at {px}')
+                for i, key in enumerate(self.newFit.dtype.fields.keys()):
+                    self.newFit[key][row, col] = np.nan
+            # # order corresponding to QS3 convention left, central, right
+            # entry = [popt[1]-3e6, errors[1], popt[6], errors[6], popt[5], errors[5], 
+            #          popt[1], errors[1], popt[2], errors[2], popt[0], errors[0],
+            #          popt[1]+3e6, errors[1], popt[4], errors[4], popt[3], errors[3]]
+            for i, key in enumerate(self.newFit.dtype.fields.keys()):
+                self.newFit[key][row, col] = entry[i]
+            print(f'Fit values for pixel {px} succesfully replaced.')
 
-    def missing_pixels_HF(self):
+    def missing_pixels_HF(self, pxs: list):
         #TODO: implement simial method as missing_-pixels_twotone()
-        pass
+        if len(pxs)==0:
+            print('No more fits failed!')
+            pass
+        for px in pxs:
+            row, col = px
+            guess = list(self.__single_guess(peak=0, px=px, dset=1))
+            guess.extend([guess[0], guess[2]])
+            print(guess)
+            f, c = self.crop(px, 0)
+            d = self.rolling(c, 3)
+            ff, cc = self.random_ommit(1, f, d)
+            bounds = ((0, -np.inf, 100e3, 0, 100e3), (0.5, np.inf, np.inf, 0.5, np.inf))
+            try:
+                popt, pcov = curve_fit(HFLorentzian, ff, cc, p0=guess, bounds=bounds)
+                values = np.array(uncertainties.correlated_values(popt, pcov))
+                # errors = np.sqrt(np.diag(pcov))
+                # order corresponding to QS3 convention left, central, right
+                entry = [values[1].nominal_value,
+                        values[1].std_dev,
+                        values[2].nominal_value,
+                        values[2].std_dev,
+                        values[0].nominal_value,
+                        values[0].std_dev,
+                        values[1].nominal_value + 3e6,
+                        values[1].std_dev,
+                        values[4].nominal_value,
+                        values[4].std_dev,
+                        values[3].nominal_value,
+                        values[3].std_dev]
+            except ValueError:
+                print(f'Falied replacement at {px}')
+                for i, key in enumerate(self.newFit.dtype.fields.keys()):
+                    self.newFit[key][row, col] = np.nan
+            # # order corresponding to QS3 convention left, central, right
+            # entry = [popt[1]-3e6, errors[1], popt[6], errors[6], popt[5], errors[5], 
+            #          popt[1], errors[1], popt[2], errors[2], popt[0], errors[0],
+            #          popt[1]+3e6, errors[1], popt[4], errors[4], popt[3], errors[3]]
+            for i, key in enumerate(self.newFit.dtype.fields.keys()):
+                self.newFit[key][row, col] = entry[i]
+            print(f'Fit values for pixel {px} succesfully replaced.')
 
     def missing_pixels_twotone(self, pxs: list):
+        if len(pxs)==0:
+            print('No more fits failed!')
+            pass
         for px in pxs:
             row, col = px
             guess = list(self.__single_guess(peak=1, px=px, dset=1))
             guess.extend([guess[0]/2, guess[2], guess[0]/2, guess[2]])
-            print(guess)
+            # print(guess)
             f, c = self.crop(px, 0)
             d = self.rolling(c, 3)
             ff, cc = self.random_ommit(1, f, d)
             bounds = ((0, -np.inf, 100e3, 0, 100e3, 0, 100e3), (0.5, np.inf, 2e6, 0.5, 2e6, 0.5, 2e6))
             popt, pcov = curve_fit(twoToneLorentzian, ff, cc, p0=guess, bounds=bounds)
-            errors = np.sqrt(np.diag(pcov))
-            # order corresponding to QS3 convention left, central, right
-            entry = [popt[1]-3e6, errors[1], popt[6], errors[6], popt[5], errors[5], 
-                     popt[1], errors[1], popt[2], errors[2], popt[0], errors[0],
-                     popt[1]+3e6, errors[1], popt[4], errors[4], popt[3], errors[3]]
-            for i, key in enumerate(self.newFit.keys()):
+            values = np.array(uncertainties.correlated_values(popt, pcov))
+            # errors = np.sqrt(np.diag(pcov))
+            # # order corresponding to QS3 convention left, central, right
+            # entry = [popt[1]-3e6, errors[1], popt[6], errors[6], popt[5], errors[5], 
+            #          popt[1], errors[1], popt[2], errors[2], popt[0], errors[0],
+            #          popt[1]+3e6, errors[1], popt[4], errors[4], popt[3], errors[3]]
+            entry = [values[1].nominal_value-3e6,
+                     values[1].std_dev,
+                     values[6].nominal_value,
+                     values[6].std_dev,
+                     values[5].nominal_value,
+                     values[5].std_dev,
+                     values[1].nominal_value,
+                     values[1].std_dev,
+                     values[2].nominal_value,
+                     values[2].std_dev,
+                     values[0].nominal_value,
+                     values[0].std_dev,
+                     values[1].nominal_value + 3e6,
+                     values[1].std_dev,
+                     values[4].nominal_value,
+                     values[4].std_dev,
+                     values[3].nominal_value,
+                     values[3].std_dev]
+            for i, key in enumerate(self.newFit.dtype.fields.keys()):
                 self.newFit[key][row, col] = entry[i]
             print(f'Fit values for pixel {px} succesfully replaced.')
 
@@ -376,7 +469,6 @@ class Analysis():
         # contrast = np.zeros(self.shape)
         # contrast_err = np.zeros_like(contrast)
 
-        print(self.shape)
         output = self.__outputShape(shape=self.shape, peaks=1)
         self.newFit = np.full(self.shape, np.nan, dtype=output['scalar_dtype'])
 
@@ -421,7 +513,7 @@ class Analysis():
                     self.newFit['odmr:contrast_err0'][i, j] = np.nan
 
 
-    def full_refit_HF(self, attempts: int = 3, cut: int = 2, roll: int = 3, n: int = 5):
+    def full_refit_HF(self, attempts: int = 3, cut: int = 2, roll: int = 3, n: int = 5, dset: int=0, expl_guess: np.ndarray=None):
         """Multifiltering procedure to assure a succesful fitting of HF resolved resonance.
 
         Args:
@@ -429,24 +521,29 @@ class Analysis():
             cut (int, optional): Points to ommit at beginning and end of spectrum. Defaults to 2.
             roll (int, optional): Window size for moving average (min 1). Defaults to 3.
             n (int, optional): Randomly ommits n points. Defaults to 5.
+            dset (int, optional): data set to averaged over for guessed parameters, from Analysis.__single_guess() method.
+            expl_guess (ndarray, optional): if given, serves as starting values for the fit procedure 
         """
-        guessed = self.__averaged_guess()
-        # first peak
-        freq0 = np.zeros(self.shape)
-        freq0_err = np.zeros_like(freq0)
-        fwhm0 = np.zeros(self.shape)
-        fwhm0_err = np.zeros_like(fwhm0)
-        contrast0 = np.zeros(self.shape)
-        contrast0_err = np.zeros_like(contrast0)
-        # second peak
-        freq1 = np.zeros(self.shape) # std error of freq0
-        fwhm1 = np.zeros(self.shape)
-        fwhm1_err = np.zeros_like(fwhm1)
-        contrast1 = np.zeros(self.shape)
-        contrast1_err = np.zeros_like(contrast1)
+        guessed = self.__averaged_guess(dset=dset)
+        if expl_guess is not None:
+            guessed = expl_guess
+        # # first peak
+        # freq0 = np.zeros(self.shape)
+        # freq0_err = np.zeros_like(freq0)
+        # fwhm0 = np.zeros(self.shape)
+        # fwhm0_err = np.zeros_like(fwhm0)
+        # contrast0 = np.zeros(self.shape)
+        # contrast0_err = np.zeros_like(contrast0)
+        # # second peak
+        # freq1 = np.zeros(self.shape) # std error of freq0
+        # fwhm1 = np.zeros(self.shape)
+        # fwhm1_err = np.zeros_like(fwhm1)
+        # contrast1 = np.zeros(self.shape)
+        # contrast1_err = np.zeros_like(contrast1)
 
-        output = self.__outputShape(shape=self.shape, peaks=1)
+        output = self.__outputShape(shape=self.shape, peaks=2)
         self.newFit = np.full(self.shape, np.nan, dtype=output['scalar_dtype'])
+        # hf = self.__outputShape(shape=self.shape, peaks=1)
 
         for i in range(self.shape[0]):
             for j in range(self.shape[1]):
@@ -461,39 +558,71 @@ class Analysis():
                         guess = guessed[i, j].tolist()
                         guess.extend([guess[0], guess[2]]) # complete guessed params for 2 res peaks
                         popt, pcov = curve_fit(HFLorentzian, ff, cc, p0=guess)
-                        contrast0[i, j] = popt[0]
-                        freq0[i,j] = popt[1]
-                        fwhm0[i, j] = popt[2]
-                        contrast1[i, j] = popt[3]
-                        freq1[i,j] = popt[1] + 3e6 # not fitted, constrained
-                        fwhm1[i, j] = popt[4]
+                        values = np.array(uncertainties.correlated_values(popt, pcov))
+
+                        # check physicality of fit at resonance
+                        if not 2.5e9 < values[1].nominal_value < 3e9:
+                            raise RuntimeError
+                        if values[1].std_dev > 10e6:
+                            raise RuntimeError
                         
-                        errors = np.sqrt(np.diag(pcov))
-                        contrast0_err[i, j] = errors[0]
-                        freq0_err[i, j] = errors[1]
-                        fwhm0_err[i, j] = errors[2]
-                        contrast1_err[i, j] = errors[3]
-                        fwhm1_err[i, j] = errors[4]
+                        # first peak
+                        self.newFit['odmr:resonanceFrequency0'][i, j] = values[1].nominal_value
+                        self.newFit['odmr:resonanceFrequency_err0'][i, j] = values[1].nominal_value
+                        # second peak
+                        self.newFit['odmr:resonanceFrequency1'][i, j] = values[1].nominal_value + 3e6
+                        self.newFit['odmr:resonanceFrequency_err1'][i, j] = values[1].nominal_value
+                        
+                        for p in range(2):
+                            self.newFit[f'odmr:FWHM{p}'][i, j] = values[int(2*(1 + p))].nominal_value
+                            self.newFit[f'odmr:FWHM_err{p}'][i, j] = values[int(2*(1 + p))].std_dev
+                            self.newFit[f'odmr:contrast{p}'][i, j] = values[int(0 + 3*p)].nominal_value
+                            self.newFit[f'odmr:contrast_err{p}'][i, j] = values[int(0 + 3*p)].std_dev
+
+                        # contrast0[i, j] = popt[0]
+                        # freq0[i,j] = popt[1]
+                        # fwhm0[i, j] = popt[2]
+                        # contrast1[i, j] = popt[3]
+                        # freq1[i,j] = popt[1] + 3e6 # not fitted, constrained
+                        # fwhm1[i, j] = popt[4]
+                        
+                        # errors = np.sqrt(np.diag(pcov))
+                        # contrast0_err[i, j] = errors[0]
+                        # freq0_err[i, j] = errors[1]
+                        # fwhm0_err[i, j] = errors[2]
+                        # contrast1_err[i, j] = errors[3]
+                        # fwhm1_err[i, j] = errors[4]
                         success = True
                     except Exception as e:
-                        print(f'Failed at attempt {k+1}/{attempts}. Retrying. Error: {e}')
+                        print(f'({i, j}) failed at attempt {k+1}/{attempts}. Retrying. \n\tError: {e}')
                         k += 1
                         
                 if not success:
                     print('Unable to fit pixel ', (i, j))
+                    self.newFit['odmr:resonanceFrequency0'][i, j] = np.nan
+                    self.newFit['odmr:resonanceFrequency_err0'][i, j] = np.nan
+                    self.newFit['odmr:resonanceFrequency1'][i, j] = np.nan
+                    self.newFit['odmr:resonanceFrequency_err1'][i, j] = np.nan
+                    
+                    for p in range(2):
+                        self.newFit[f'odmr:FWHM{p}'][i, j] = np.nan
+                        self.newFit[f'odmr:FWHM_err{p}'][i, j] = np.nan
+                        self.newFit[f'odmr:contrast{p}'][i, j] = np.nan
+                        self.newFit[f'odmr:contrast_err{p}'][i, j] = np.nan
+
         
-        self.newFit = {'odmr:resonanceFrequency0': freq0,
-                       'odmr:resonanceFrequency_err0': freq0_err,
-                       'odmr:FWHM0': fwhm0,
-                       'odmr:FWHM_err0': fwhm0_err,
-                       'odmr:contrast0': contrast0,
-                       'odmr:contrast_err0': contrast0_err,
-                       'odmr:resonanceFrequency1': freq1,
-                       'odmr:resonanceFrequency_err1': freq0_err,
-                       'odmr:FWHM1': fwhm1,
-                       'odmr:FWHM_err1': fwhm1_err,
-                       'odmr:contrast1': contrast1,
-                       'odmr:contrast_err1': contrast1_err}
+        # self.newFit = {'odmr:resonanceFrequency0': freq0,
+        #                'odmr:resonanceFrequency_err0': freq0_err,
+        #                'odmr:FWHM0': fwhm0,
+        #                'odmr:FWHM_err0': fwhm0_err,
+        #                'odmr:contrast0': contrast0,
+        #                'odmr:contrast_err0': contrast0_err,
+        #                'odmr:resonanceFrequency1': freq1,
+        #                'odmr:resonanceFrequency_err1': freq0_err,
+        #                'odmr:FWHM1': fwhm1,
+        #                'odmr:FWHM_err1': fwhm1_err,
+        #                'odmr:contrast1': contrast1,
+        #                'odmr:contrast_err1': contrast1_err}
 
     def full_refit_twotone(self, attempts: int = 1, cut: int = 2, roll: int = 3, n: int = 5, dset: int=0, expl_guess: np.ndarray=None):
         """Multifiltering procedure to assure a succesful fitting of two-tone-driven resonance, with a full spectrum, i.e. 3 resonances.
@@ -504,38 +633,36 @@ class Analysis():
             roll (int, optional): Window size for moving average (min 1). Defaults to 3.
             n (int, optional): Randomly ommits n points. Defaults to 5.
             dset (int, optional): data set to averaged over for guessed parameters, from __single_guess() method.
-            expl_guess (ndarray, optional): if given, serves as starting values for the fit procedure 
+            expl_guess (ndarray, optional): if given, serves as starting values for the fit procedure. Has shape of data set.
         """
         guessed = self.__averaged_guess(peak=1, dset=dset)
-        # if dset == 0:
-        #     guessed = self.__averaged_guess(peak=1)
-        # elif dset == 1:
-        #     guessed = self.__postfit_guess(peak=1)
-        # else:
-        #     raise ValueError('Invalid dset. It should be 0 or 1.')
         if expl_guess is not None:
             guessed = expl_guess
-        # denominations follow QS3 convention fltr
-        # left peak
-        freq0 = np.zeros(self.shape) # std error of freq1
-        fwhm0 = np.zeros(self.shape)
-        fwhm0_err = np.zeros_like(fwhm0)
-        contrast0 = np.zeros(self.shape)
-        contrast0_err = np.zeros_like(contrast0)
-        # central peak
-        freq1 = np.zeros(self.shape) 
-        freq1_err = np.zeros_like(freq1)
-        fwhm1 = np.zeros(self.shape)
-        fwhm1_err = np.zeros_like(fwhm1)
-        contrast1 = np.zeros(self.shape)
-        contrast1_err = np.zeros_like(contrast1)
-        # right peak
-        freq2 = np.zeros(self.shape) # std error of freq1
-        fwhm2 = np.zeros(self.shape)
-        fwhm2_err = np.zeros_like(fwhm2)
-        contrast2 = np.zeros(self.shape)
-        contrast2_err = np.zeros_like(contrast2)
+        
+        # # left peak
+        # freq0 = np.zeros(self.shape) # std error of freq1
+        # fwhm0 = np.zeros(self.shape)
+        # fwhm0_err = np.zeros_like(fwhm0)
+        # contrast0 = np.zeros(self.shape)
+        # contrast0_err = np.zeros_like(contrast0)
+        # # central peak
+        # freq1 = np.zeros(self.shape) 
+        # freq1_err = np.zeros_like(freq1)
+        # fwhm1 = np.zeros(self.shape)
+        # fwhm1_err = np.zeros_like(fwhm1)
+        # contrast1 = np.zeros(self.shape)
+        # contrast1_err = np.zeros_like(contrast1)
+        # # right peak
+        # freq2 = np.zeros(self.shape) # std error of freq1
+        # fwhm2 = np.zeros(self.shape)
+        # fwhm2_err = np.zeros_like(fwhm2)
+        # contrast2 = np.zeros(self.shape)
+        # contrast2_err = np.zeros_like(contrast2)
 
+        output = self.__outputShape(shape=self.shape, peaks=3)
+        self.newFit = np.full(self.shape, np.nan, dtype=output['scalar_dtype'])
+
+        # denominations follow QS3 convention fltr
         for i in range(self.shape[0]):
             for j in range(self.shape[1]):
                 k = 0
@@ -551,30 +678,57 @@ class Analysis():
                         # bounds fmt ((I0_min, x0_min, gamma0_min, I1_min, gamma1_min, I2_min, gamma2_min), (I0_max, x0_max, gamma0_max, I1_max, gamma1_max, I2_max, gamma2_max))
                         bounds = ((0, guess[1]-3e6, 100e3, 0, 100e3, 0, 100e3), (0.5, guess[1]+3e6, 2e6, 0.5, 2e6, 0.5, 2e6))
                         popt, pcov = curve_fit(twoToneLorentzian, ff, cc, p0=guess, bounds=bounds)
-                        # central peak values
-                        contrast1[i, j] = popt[0]
-                        freq1[i,j] = popt[1]
-                        fwhm1[i, j] = popt[2]
-                        # right peak values
-                        contrast2[i, j] = popt[3]
-                        freq2[i,j] = popt[1] + 3e6 # not fitted, constrained
-                        fwhm2[i, j] = popt[4]
-                        # left peak values
-                        contrast0[i, j] = popt[5]
-                        freq0[i,j] = popt[1] - 3e6 # not fitted, constrained
-                        fwhm0[i, j] = popt[6]
+                        values = np.array(uncertainties.correlated_values(popt, pcov))
+
+                        # check physicality of fit at resonance
+                        if not 2.5e9 < values[1].nominal_value < 3e9:
+                            raise RuntimeError
+                        if values[1].std_dev > 10e6:
+                            raise RuntimeError
                         
-                        errors = np.sqrt(np.diag(pcov))
-                        # central peak
-                        contrast1_err[i, j] = errors[0]
-                        freq1_err[i, j] = errors[1]
-                        fwhm1_err[i, j] = errors[2]
-                        # right peak
-                        contrast2_err[i, j] = errors[3]
-                        fwhm2_err[i, j] = errors[4]
                         # left peak
-                        contrast0_err[i, j] = errors[3]
-                        fwhm0_err[i, j] = errors[4]
+                        self.newFit['odmr:resonanceFrequency0'][i, j] = values[1].nominal_value - 3e6 # not fitted
+                        self.newFit['odmr:resonanceFrequency_err0'][i, j] = values[1].nominal_value
+                        # central peak
+                        self.newFit['odmr:resonanceFrequency1'][i, j] = values[1].nominal_value
+                        self.newFit['odmr:resonanceFrequency_err1'][i, j] = values[1].nominal_value
+                        # right peak
+                        self.newFit['odmr:resonanceFrequency2'][i, j] = values[1].nominal_value + 3e6 # not fitted
+                        self.newFit['odmr:resonanceFrequency_err2'][i, j] = values[1].nominal_value
+                        # indices for parameters
+                        fwhm_idx = [2, 4, 6]
+                        cont_idx = [0, 3, 5]
+                        for p in range(3):
+                            self.newFit[f'odmr:FWHM{p}'][i, j] = values[fwhm_idx[p]].nominal_value
+                            self.newFit[f'odmr:FWHM_err{p}'][i, j] = values[fwhm_idx[p]].std_dev
+                            self.newFit[f'odmr:contrast{p}'][i, j] = values[cont_idx[p]].nominal_value
+                            self.newFit[f'odmr:contrast_err{p}'][i, j] = values[cont_idx[p]].std_dev
+
+                        # # central peak values
+                        # contrast1[i, j] = popt[0]
+                        # freq1[i,j] = popt[1]
+                        # fwhm1[i, j] = popt[2]
+                        # # right peak values
+                        # contrast2[i, j] = popt[3]
+                        # freq2[i,j] = popt[1] + 3e6 # not fitted, constrained
+                        # fwhm2[i, j] = popt[4]
+                        # # left peak values
+                        # contrast0[i, j] = popt[5]
+                        # freq0[i,j] = popt[1] - 3e6 # not fitted, constrained
+                        # fwhm0[i, j] = popt[6]
+                        
+                        # errors = np.sqrt(np.diag(pcov))
+                        # # central peak
+                        # contrast1_err[i, j] = errors[0]
+                        # freq1_err[i, j] = errors[1]
+                        # fwhm1_err[i, j] = errors[2]
+                        # # right peak
+                        # contrast2_err[i, j] = errors[3]
+                        # fwhm2_err[i, j] = errors[4]
+                        # # left peak
+                        # contrast0_err[i, j] = errors[3]
+                        # fwhm0_err[i, j] = errors[4]
+
                         success = True
                     except Exception as e:
                         print(f'Pixel {i, j} failed at attempt {k+1}/{attempts}. Error: {e}')
@@ -582,25 +736,40 @@ class Analysis():
                         
                 if not success:
                     print('Unable to fit pixel ', (i, j))
+                    self.newFit['odmr:resonanceFrequency0'][i, j] = np.nan
+                    self.newFit['odmr:resonanceFrequency_err0'][i, j] = np.nan
+                    self.newFit['odmr:resonanceFrequency1'][i, j] = np.nan
+                    self.newFit['odmr:resonanceFrequency_err1'][i, j] = np.nan
+                    self.newFit['odmr:resonanceFrequency2'][i, j] = np.nan
+                    self.newFit['odmr:resonanceFrequency_err2'][i, j] = np.nan
+                    # indices for parameters
+                    fwhm_idx = [2, 4, 6]
+                    cont_idx = [0, 3, 5]
+                    for p in range(3):
+                        self.newFit[f'odmr:FWHM{p}'][i, j] = np.nan
+                        self.newFit[f'odmr:FWHM_err{p}'][i, j] = np.nan
+                        self.newFit[f'odmr:contrast{p}'][i, j] = np.nan
+                        self.newFit[f'odmr:contrast_err{p}'][i, j] = np.nan
+
         
-        self.newFit = {'odmr:resonanceFrequency0': freq0,
-                       'odmr:resonanceFrequency_err0': freq1_err,
-                       'odmr:FWHM0': fwhm0,
-                       'odmr:FWHM_err0': fwhm0_err,
-                       'odmr:contrast0': contrast0,
-                       'odmr:contrast_err0': contrast0_err,
-                       'odmr:resonanceFrequency1': freq1,
-                       'odmr:resonanceFrequency_err1': freq1_err,
-                       'odmr:FWHM1': fwhm1,
-                       'odmr:FWHM_err1': fwhm1_err,
-                       'odmr:contrast1': contrast1,
-                       'odmr:contrast_err1': contrast1_err, 
-                       'odmr:resonanceFrequency2': freq2,
-                       'odmr:resonanceFrequency_err2': freq1_err,
-                       'odmr:FWHM2': fwhm2,
-                       'odmr:FWHM_err2': fwhm2_err,
-                       'odmr:contrast2': contrast2,
-                       'odmr:contrast_err2': contrast2_err}
+        # self.newFit = {'odmr:resonanceFrequency0': freq0,
+        #                'odmr:resonanceFrequency_err0': freq1_err,
+        #                'odmr:FWHM0': fwhm0,
+        #                'odmr:FWHM_err0': fwhm0_err,
+        #                'odmr:contrast0': contrast0,
+        #                'odmr:contrast_err0': contrast0_err,
+        #                'odmr:resonanceFrequency1': freq1,
+        #                'odmr:resonanceFrequency_err1': freq1_err,
+        #                'odmr:FWHM1': fwhm1,
+        #                'odmr:FWHM_err1': fwhm1_err,
+        #                'odmr:contrast1': contrast1,
+        #                'odmr:contrast_err1': contrast1_err, 
+        #                'odmr:resonanceFrequency2': freq2,
+        #                'odmr:resonanceFrequency_err2': freq1_err,
+        #                'odmr:FWHM2': fwhm2,
+        #                'odmr:FWHM_err2': fwhm2_err,
+        #                'odmr:contrast2': contrast2,
+        #                'odmr:contrast_err2': contrast2_err}
 
     def get_pixels(self, data: np.ndarray, tol: float=2.5e6):
         pxs = []
@@ -622,7 +791,7 @@ class Analysis():
         return self._freq[row, col], self._contrast[row, col]
 
     # this method is still buggy and requires attention, e.g. data apparently not needed(?)
-    def rectify_fit(self, data: np.ndarray, exp: int, peak: int=0, ltol: float=1.5e6, utol: float=3e6, step: float=0.5e6):
+    def rectify_fit(self, exp: int, peak: int=0, ltol: float=1.5e6, utol: float=3e6, step: float=0.5e6):
         n = int(abs(utol-ltol)/step)+1
         iter = np.linspace(utol, ltol, n)
         
@@ -631,18 +800,36 @@ class Analysis():
             pass
         # HF
         elif exp == 1:
-            pass    
+            for tol in iter:
+                redo = self.get_pixels(self.newFit['odmr:resonanceFrequency0'], tol=tol)
+                l = len(redo)
+                print(l)
+                while l != 0:
+                    self.missing_pixels_HF(redo)
+                    redo = self.get_pixels(self.newFit['odmr:resonanceFrequency0'], tol=tol)
+                    l = len(redo)
+                    print(l)
+            fails = self.get_fails(self.newFit['odmr:resonanceFrequency0'])
+            self.missing_pixels_twotone(fails)
         # two tone
         elif exp == 2: 
             for tol in iter:
-                redo = self.get_pixels(self.newFit[f'odmr:resonanceFrequency{peak}'], tol=tol)
+                counter = 0
+                redo = self.get_pixels(self.newFit[f'odmr:resonanceFrequency{1}'], tol=tol)
                 l = len(redo)
                 print(l)
                 while l != 0:
                     self.missing_pixels_twotone(redo)
-                    redo = self.get_pixels(self.newFit[f'odmr:resonanceFrequency{peak}'], tol=tol)
+                    redo = self.get_pixels(self.newFit[f'odmr:resonanceFrequency{1}'], tol=tol)
                     l = len(redo)
                     print(l)
+                    #TODO: not yet correct break criteria
+                    if l>0:
+                        counter+=1
+                    if counter >=3 :
+                        break
+            fails = self.get_fails(self.newFit['odmr:resonanceFrequency1'])
+            self.missing_pixels_twotone(fails)
         else:
             raise ValueError('Invalid exp value. It should be 0, 1 or 2')
 

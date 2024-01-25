@@ -56,7 +56,7 @@ class Experiment:
         self.scalar_class = Scalar(self.folder, fit)
         self.scalar_data = self.scalar_class.scalar_data
         self.data = self.scalar_class.data
-        self.load_jsons() ## load images
+        self.load_jsons(fit) ## load images
         # stepsize
         if self.scalar_data.shape[0] > 1 and self.scalar_data.shape[1] > 1:
             self.dx, self.dy = self.image_size[0]/(self.scalar_data.shape[0]-1), self.image_size[1]/(self.scalar_data.shape[1]-1)
@@ -75,14 +75,19 @@ class Experiment:
         # for key in self.data.keys():
         #     print("'" + key + "'")
 
-    def load_jsons(self):
+    def load_jsons(self, fit):
         try:
             with open(os.path.join(self.folder, 'global.json'), "r") as read_file:
                 self.global_data = json.load(read_file)
         except Exception:
             print("No \'global.json\' file to be loaded")
-        
-        with open(os.path.join(self.folder, 'imageMeta.json'), "r") as read_file:
+
+        if not fit:
+            j_name = 'imageMeta.json'
+        elif fit:
+            j_name = 'refit_imageMeta.json'
+
+        with open(os.path.join(self.folder, j_name), "r") as read_file:
             self.imageMeta_data = json.load(read_file)
             self.image_size = self.imageMeta_data['rect']['size']
             self.image_center = self.imageMeta_data['rect']['center']

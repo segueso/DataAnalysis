@@ -15,12 +15,12 @@ from load_exp import Experiment
 RT = 295 # K
 RT_Z_SCALING = 0.75*0.02/0.032 # um/V
 RT_XY_SCALING = 7.5*3/2.08 # um/V
-V_RT = 3 # V, max Voltage at RT w/o gain (4V)
+V_RT = 4 # V, max Voltage at RT w/o gain (QS3: 3V)
 
 LT = 11.922 # K
 LT_Z_SCALING = 0.08*0.02/0.009 # um/V
 LT_XY_SCALING = 1.2*3/1.25 # um/V
-V_LT = 7.5 # V, max Voltage at LT w/o gain (10V)
+V_LT = 10 # V, max Voltage at LT w/o gain (QS3: 7.5V)
 
 lorentzian = lambda x, I, x0, gamma:1 - I * (gamma / 2)**2 / ((x - x0)**2 + (gamma / 2)**2)
 HFLorentzian = lambda x, I0, x0, gamma0, I1, gamma1: 1 - I0 * (gamma0 / 2)**2 / ((x - x0)**2 + (gamma0 / 2)**2) - I1 * (gamma1 / 2)**2 / ((x - (x0+3e6))**2 + (gamma1 / 2)**2)
@@ -51,6 +51,8 @@ class Analysis():
         self.savePath = exp.folder
         self.savePlots = False
         self.temp = 300.0
+
+        self.bnv = None
 
     ### Private methods
     def __fails(self, data: np.ndarray):

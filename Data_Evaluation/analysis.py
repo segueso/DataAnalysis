@@ -26,6 +26,9 @@ lorentzian = lambda x, I, x0, gamma:1 - I * (gamma / 2)**2 / ((x - x0)**2 + (gam
 HFLorentzian = lambda x, I0, x0, gamma0, I1, gamma1: 1 - I0 * (gamma0 / 2)**2 / ((x - x0)**2 + (gamma0 / 2)**2) - I1 * (gamma1 / 2)**2 / ((x - (x0+3e6))**2 + (gamma1 / 2)**2)
 twoToneLorentzian = lambda x, I0, x0, gamma0, I1, gamma1, I2, gamma2: lorentzian(x, I0, x0, gamma0) + lorentzian(x, I1, x0+3e6, gamma1) + lorentzian(x, I2, x0-3e6, gamma2) - 2
 
+class AnalError(Exception):
+    pass
+
 class Analysis():
     def __init__(self, exp: Experiment):
         self._spectra = exp.exp_data # raw spectra
@@ -287,7 +290,12 @@ class Analysis():
         Returns:
             np.ndarray: averaged data of length n, concatenated with the 
                         original data points at the boundaries
+        Raises: 
+            AnalError if window size is set to 0
         """
+        if window == 0:
+            raise AnalError('Not valid window size for rolling average.')
+        
         n = len(data)
         i = int(window//2)
         kernel = []

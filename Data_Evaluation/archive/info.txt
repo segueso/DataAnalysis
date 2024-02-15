@@ -1,0 +1,2 @@
+Files contained in this folder are case-specific or not yet integrated into a new evaluation/analyis class.
+Most of them, if not all were coded by Stefan

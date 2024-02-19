@@ -36,18 +36,30 @@ def unit_nv(theta_nv: float, phi_nv: float):
                  np.cos(t_rad))
     return e_nv
 
-def b_xyz(a: Analysis, theta_nv: float, phi_nv: float):
+def b_xyz(a: Analysis, theta_nv: float=0, phi_nv: float=0):
     if a.bnv is not None:
         rows, cols = np.shape(a.bnv)
         b_lab = np.zeros((rows, cols, 3)) 
         nv_x, nv_y, nv_z = unit_nv(theta_nv, phi_nv)
-
-        bnv_ft = np.fft.fftshift(np.fft.fft2(a.bnv))
-        b_tilde = []
-        [b_tilde.append(np.zeros(np.shape(bnv_ft), dtype="complex_")) for i in range(3)]
-        
-        b = None
         machine_eps = 1e-10
+
+        bnv_ft = np.fft.fftshift(np.fft.fft2(a.bnv)) # fft nv projection
+        b_ft = [] # fft lab projection
+        [b_ft.append(np.zeros(np.shape(bnv_ft), dtype="complex_")) for i in range(3)]
+
+        kx = 2 * np.pi * np.fft.fftshift(np.fft.fftfreq(rows, d=a._steps[0])) + machine_eps
+        ky = 2 * np.pi * np.fft.fftshift(np.fft.fftfreq(cols, d=a._steps[1])) + machine_eps
+        
+        for r in range(rows):
+            for c in range(cols):
+                k = np.sqrt(kx[r]**2 + ky[c]**2)
+                b_ft[0][r][c] = -1j * kx[r] * bnv_ft[r][c]/(-1j*nv_x*kx[r] - 1j*nv_y*ky[c] + nv_z*k)
+                b_ft[1][r][c] = -1j * ky[c] * bnv_ft[r][c]/(-1j*nv_x*kx[r] - 1j*nv_y*ky[c] + nv_z*k)
+                b_ft[2][r][c] = k * bnv_ft[r][c]/(-1j*nv_x*kx[r] - 1j*nv_y*ky[c] + nv_z*k)
+
+        for i in range(3):
+            b_lab[:, :, i] = np.real(np.fft.ifft2(np.fft.ifftshift(b_ft[i])))
+    
     else:
         raise AnalError('Unknown magnetic field on NV axis. Compute it using the method b_nv() from reconstruction.py')
     return b_lab

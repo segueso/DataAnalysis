@@ -31,15 +31,16 @@ def bnv(a: Analysis, gamma: float=GAMMA_E, peak: int=0, ret: bool=False):
 def unit_nv(theta_nv: float, phi_nv: float):
     t_rad = np.radians(theta_nv)
     p_rad = np.radians(phi_nv)
-    e_nv = np.array([np.sin(t_rad) * np.cos(p_rad),
-                     np.sin(t_rad) * np.sin(p_rad),
-                     np.cos(t_rad)])
+    e_nv = tuple(np.sin(t_rad) * np.cos(p_rad),
+                 np.sin(t_rad) * np.sin(p_rad),
+                 np.cos(t_rad))
     return e_nv
 
 def b_xyz(a: Analysis, theta_nv: float, phi_nv: float):
     if a.bnv is not None:
         rows, cols = np.shape(a.bnv)
         b_lab = np.zeros((rows, cols, 3)) 
+        nv_x, nv_y, nv_z = unit_nv(theta_nv, phi_nv)
 
         bnv_ft = np.fft.fftshift(np.fft.fft2(a.bnv))
         b_tilde = []
@@ -48,8 +49,7 @@ def b_xyz(a: Analysis, theta_nv: float, phi_nv: float):
         b = None
         machine_eps = 1e-10
     else:
-        print('Unknown magnetic field on NV axis. Compute it using the method b_nv() from reconstruction.py')
-        raise AnalError
+        raise AnalError('Unknown magnetic field on NV axis. Compute it using the method b_nv() from reconstruction.py')
     return b_lab
 
 def calc_Bxyz(b_nv=None, dx=None, dy=None, nv_x=0, nv_y=0, nv_z=0):

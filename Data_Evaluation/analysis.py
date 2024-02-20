@@ -34,8 +34,8 @@ class Analysis():
         self._spectra = exp.exp_data # raw spectra
         self._original = exp.data # qs3 fits
         self._shape = exp.shape # initial shape
-        self._extent = exp.get_extent()
-        self._steps = (exp.dx*1e6, exp.dy*1e6)
+        self._extent = exp.get_extent() # (m)
+        self._resolution = (exp.dx, exp.dy) # (m)
         self._freq = exp.exp_dict['frequency']
         self._sig = exp.exp_dict['sig']
         self._ref = exp.exp_dict['ref']
@@ -46,7 +46,7 @@ class Analysis():
         self._extentWarning = False
 
         self.data = self._original.copy() # will change after crop
-        self.extent = deepcopy(self._extent) # will change after crop
+        self.extent = deepcopy(self._extent) # will change after crop, (m)
         self.shape = deepcopy(self._shape) # will change after crop
         self.newFit = None
 
@@ -160,10 +160,10 @@ class Analysis():
 
     def __save_meta(self, name:str):
         newRect = self._rect.copy()
-        newRect['size'] = [abs(self.extent[1] - self.extent[0])*1e-6,
-                           abs(self.extent[3] - self.extent[2])*1e-6]
-        newRect['center'] = [(self.extent[0]*1e-6 + newRect['size'][0]/2),
-                             (self.extent[2]*1e-6 + newRect['size'][1]/2)]
+        newRect['size'] = [abs(self.extent[1] - self.extent[0]),
+                           abs(self.extent[3] - self.extent[2])]
+        newRect['center'] = [(self.extent[0] + newRect['size'][0]/2),
+                             (self.extent[2] + newRect['size'][1]/2)]
         newMeta = {'units': self._units,
                    'rect': newRect}
         with open(os.path.join(self.savePath, name+'_imageMeta.json'), 'w') as file:
@@ -205,11 +205,7 @@ class Analysis():
     
     ## simple data manipulation
     def extent_interpolation(self):
-        """Updates the (metric) extent of the scan, by interpolating over the temperature
-
-        Args:
-            extent (tuple): _description_
-        """
+        """Updates the (metric) extent of the scan, by interpolating over the temperature"""
         print('Transforming into metric extent at ', self.temp, ' K.')
         # If the temperature is not correct, revert to original and set the intended temperature.
         xy_scaling = (self.__xy_range_interpolation() - 0) / (self.__xy_voltage_interpolation() - 0)
@@ -237,24 +233,24 @@ class Analysis():
                 if end:
                     for key in self.data:
                         self.data[key] = self.data[key][:line, :]
-                    extent[1] = self.extent[0] + self._steps[0]*(line-1)
+                    extent[1] = self.extent[0] + self._resolution[0]*(line-1)
                     shape[0] = line
                 else:
                     for key in self.data:
                         self.data[key] = self.data[key][line:, :]
-                    extent[0] = self._steps[0]*(line-1)
+                    extent[0] = self._resolution[0]*(line-1)
                     shape[0] = self.shape[0]-line
             elif axis == 1:
                 # cropping data along y
                 if end:
                     for key in self.data:
                         self.data[key] = self.data[key][:, :line]
-                    extent[3] = self.extent[2] + self._steps[1]*(line-1)
+                    extent[3] = self.extent[2] + self._resolution[1]*(line-1)
                     shape[1] = line
                 else:
                     for key in self.data:
                         self.data[key] = self.data[key][:, line:]
-                    extent[3] = self._steps[1]*(line-1)
+                    extent[3] = self._resolution[1]*(line-1)
                     shape[1] = self.shape[1]-line
             self.extent = tuple(extent)
             self.shape = tuple(shape)

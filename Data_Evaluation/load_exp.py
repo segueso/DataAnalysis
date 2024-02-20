@@ -98,8 +98,8 @@ class Experiment:
             self._left = self.image_center[0] - self.image_size[0]/2
             
     def get_extent(self):
-        """obtain tuple containing the extent of the scan"""
-        return self._left*1e6, self._right*1e6, self._bottom*1e6, self._top*1e6 # order to match QS3
+        """obtain tuple containing the extent of the scan. SI units (m)"""
+        return self._left, self._right, self._bottom, self._top # order to match QS3
     
     def load_counts(self):
         with h5py.File(os.path.join(self.folder, 'seq0', 'binList.h5'), 'r') as f:

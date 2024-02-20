@@ -35,7 +35,7 @@ class Analysis():
         self._original = exp.data # qs3 fits
         self._shape = exp.shape # initial shape
         self._extent = exp.get_extent() # (m)
-        self._resolution = (exp.dx, exp.dy) # (m)
+        self._steps = (exp.dx, exp.dy) # (m)
         self._freq = exp.exp_dict['frequency']
         self._sig = exp.exp_dict['sig']
         self._ref = exp.exp_dict['ref']
@@ -164,6 +164,8 @@ class Analysis():
                            abs(self.extent[3] - self.extent[2])]
         newRect['center'] = [(self.extent[0] + newRect['size'][0]/2),
                              (self.extent[2] + newRect['size'][1]/2)]
+        newRect['res'] = [newRect['size'][0]/self.shape[0],
+                          newRect['size'][1]/self.shape[1]]
         newMeta = {'units': self._units,
                    'rect': newRect}
         with open(os.path.join(self.savePath, name+'_imageMeta.json'), 'w') as file:
@@ -233,24 +235,24 @@ class Analysis():
                 if end:
                     for key in self.data:
                         self.data[key] = self.data[key][:line, :]
-                    extent[1] = self.extent[0] + self._resolution[0]*(line-1)
+                    extent[1] = self.extent[0] + self._steps[0]*(line-1)
                     shape[0] = line
                 else:
                     for key in self.data:
                         self.data[key] = self.data[key][line:, :]
-                    extent[0] = self._resolution[0]*(line-1)
+                    extent[0] = self._steps[0]*(line-1)
                     shape[0] = self.shape[0]-line
             elif axis == 1:
                 # cropping data along y
                 if end:
                     for key in self.data:
                         self.data[key] = self.data[key][:, :line]
-                    extent[3] = self.extent[2] + self._resolution[1]*(line-1)
+                    extent[3] = self.extent[2] + self._steps[1]*(line-1)
                     shape[1] = line
                 else:
                     for key in self.data:
                         self.data[key] = self.data[key][:, line:]
-                    extent[3] = self._resolution[1]*(line-1)
+                    extent[3] = self._steps[1]*(line-1)
                     shape[1] = self.shape[1]-line
             self.extent = tuple(extent)
             self.shape = tuple(shape)

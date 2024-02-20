@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.append('..') # look for modules in parent directory
-from load_exp import Experiment
+from load_exp import Image
 from analysis import Analysis
 
 def plot_spectrum(name, a: Analysis, px: tuple):
@@ -21,7 +21,7 @@ def plot_spectrum(name, a: Analysis, px: tuple):
     plt.tight_layout()
     plt.show()
 
-def plot_raw(name, data, lines, **kwargs):
+def plot_fraw(name, data, lines, **kwargs):
     kw = {'cmap': 'inferno', 
           'interpolation': None,
           'origin': 'lower',
@@ -35,40 +35,70 @@ def plot_raw(name, data, lines, **kwargs):
     plt.colorbar(label='f (GHz)')
     plt.show()
 
-def plot(name, data, extent, **kwargs):
-    kw = {'cmap': 'inferno', 
+def quick_plot(name, data, extent, **kwargs):
+    extent = tuple(1e6 * z for z in enumerate(extent))
+    kw = {'cmap': 'viridis', 
           'interpolation': None,
           'origin': 'lower',
           'extent': extent}
     kw.update(kwargs)
     plt.figure()
     plt.title(f'{name}')
-    plt.imshow(data.T*1e-9, **kw)
+    plt.imshow(data.T, **kw)
     plt.xlabel('x ($\mu$m)')
     plt.ylabel('y ($\mu$m)')
-    plt.colorbar(label='f (GHz)')
+    plt.colorbar()
     plt.show()
+
+def data_to_image(a: Analysis, data: str):
+    # img = Image(resolution=a., size=)
+    # return img
+    pass
 
 def plot_scanset(name, data, extent):
     fig = plt.figure()
+    pass
 
+def find_nearest(x0: np.ndarray, x: float):
+    idx = np.argmin(np.abs(x0 - x))
+    return int(idx)
+
+def arb_linecut(image: Image, pt1: tuple, pt2: tuple):
+    """Obtain linecut along arbitrary linear function defined by two points
+
+    Args:
+        image (Image): confocal scan to obtain linecut from
+        pt1 (tuple): (x, y) 1st point defining linecut
+        pt2 (tuple): (x, y) 2nd point defining linecut
+
+    Returns:
+        np.ndarray: arbitrary linecut data, has dimension of x axis
+        np.poly1d: fit function of arbitrary linecut
+    """
+    x = np.array([pt1[0], pt2[0]])
+    y = np.array([pt1[1], pt2[1]])
+    params = np.polyfit(x, y, 1)
+    line = np.poly1d(params)
+
+    n = image.data.shape[0]
+    on_line = line(image.x())
+    idx = np.zeros_like(on_line, dtype=int)
+
+    cut = np.zeros(n)
+    for i in range(n):
+        idx[i] = find_nearest(image.y(), on_line[i])
+        cut[i] = image.data[i, idx[i]]
+    return cut, line
 
 def saveFigure(path: str, name: str, dir_name: str='plots', timestamp: bool=False, extension: str=None):
     """Standardize routine to save plotted data.
-    Data structure:
-    \n-path
-    \n|- dir_name
-    \n|\t|- extension
-    \n|\t|\t|- (tmstp_)name.extension
-    \n|
-    \n...
 
     Args:
         path (str): path to highest instance in data structure
-        name (str): follows format data_measurement_sample-temperature_version
-        dir_name (str, optional): _description_. Defaults to 'plots'.
+        name (str): follows format `data_measurement_sample-temperature_version`
+        dir_name (str, optional): Name of the main plot directory. Defaults to `plots`.
         timestamp (bool, optional): adds a timestamp to data up to seconds. Defaults to False.
-        extension (str, optional): saves the data to a given format. Defaults to None, using svg, pdf, png and jpg
+        extension (str, optional): saves the data to a given format. Defaults to None, using `svg`, `pdf`, `png` and `jpg`
     """
     savedir = os.path.join(path, dir_name)
     if extension is None:

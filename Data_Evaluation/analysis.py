@@ -43,12 +43,15 @@ class Analysis():
         self._keys = exp.data.keys()
         self._units = exp.imageMeta_data['units']
         self._rect = exp.imageMeta_data['rect']
-        self._extentWarning = False
+        # self._extentWarning = False
 
         self.data = self._original.copy() # will change after crop
         self.extent = deepcopy(self._extent) # will change after crop, (m)
         self.shape = deepcopy(self._shape) # will change after crop
-        self.newFit = None
+        if exp.refit:
+            self.newFit = self.data
+        else:
+            self.newFit = None
 
         self.saveData = False
         self.savePath = exp.folder
@@ -779,25 +782,6 @@ class Analysis():
         #                'odmr:contrast2': contrast2,
         #                'odmr:contrast_err2': contrast2_err}
 
-    def get_pixels(self, data: np.ndarray, tol: float=2.5e6):
-        pxs = []
-        rows, cols = data.shape
-
-        for row in range(rows-1):
-            for col in range(cols-1):
-                ref = self.mean_neighbors((row, col), data)
-                if abs(data[row, col] - ref) > tol:
-                    pxs.append((row, col))
-        print('Fishy fits: ', pxs)
-        return pxs
-        
-    def get_fails(self, data: np.ndarray):
-        return self.__fails(data)
-    
-    def get_trace(self, px: tuple):
-        row, col = px
-        return self._freq[row, col], self._contrast[row, col]
-
     # this method is still buggy and requires attention, e.g. data apparently not needed(?)
     def rectify_fit(self, exp: int, peak: int=0, ltol: float=1.5e6, utol: float=3e6, step: float=0.5e6):
         n = int(abs(utol-ltol)/step)+1
@@ -840,8 +824,27 @@ class Analysis():
             self.missing_pixels_twotone(fails)
         else:
             raise ValueError('Invalid exp value. It should be 0, 1 or 2')
+    
+    def get_pixels(self, data: np.ndarray, tol: float=2.5e6):
+        pxs = []
+        rows, cols = data.shape
 
-                
+        for row in range(rows-1):
+            for col in range(cols-1):
+                ref = self.mean_neighbors((row, col), data)
+                if abs(data[row, col] - ref) > tol:
+                    pxs.append((row, col))
+        print('Fishy fits: ', pxs)
+        return pxs
+        
+    def get_fails(self, data: np.ndarray):
+        return self.__fails(data)
+    
+    def get_trace(self, px: tuple):
+        row, col = px
+        return self._freq[row, col], self._contrast[row, col]
+    
+    # def get_            
 
 
     

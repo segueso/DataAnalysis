@@ -17,13 +17,13 @@ class Scalar:
     """loads scalar data file (the most important data from a 2D measurement)
     can be used for quick data checking/manipulations, but also as a subclass for the experiment
     """
-    def __init__(self, folder, fit: bool):
+    def __init__(self, folder, refit: bool):
         with h5py.File(os.path.join(folder, 'scalarData.h5'), 'r') as f:
             # List all groups
-            if not fit:
+            if not refit:
                 data_key = list(f.keys())[0]
                 self.scalar_data = np.array(f[data_key])
-            elif fit:
+            elif refit:
                 data_key = list(f.keys())[1]
                 self.scalar_data = np.array(f[data_key])
         self.data = dictafy(self.scalar_data)
@@ -31,7 +31,7 @@ class Scalar:
 
 class Experiment:
     """loads a QS3 data set (WIP,since many of the less important data is barely used/needed)"""
-    def __init__(self, folder, fit: bool=False):
+    def __init__(self, folder, refit: bool=False):
         self.IVC = 1e4
         self.folder = folder
         print('Opening QS3 experiment from', self.folder)
@@ -53,10 +53,11 @@ class Experiment:
         self.pulse_seq_name = None
         self.pulse_file_name = None
 
-        self.scalar_class = Scalar(self.folder, fit)
+        self.refit = refit
+        self.scalar_class = Scalar(self.folder, self.refit)
         self.scalar_data = self.scalar_class.scalar_data
         self.data = self.scalar_class.data
-        self.load_jsons(fit) ## load images
+        self.load_jsons(self.refit) ## load images
         # stepsize
         if self.scalar_data.shape[0] > 1 and self.scalar_data.shape[1] > 1:
             self.dx, self.dy = self.image_size[0]/(self.scalar_data.shape[0]-1), self.image_size[1]/(self.scalar_data.shape[1]-1)
@@ -75,16 +76,16 @@ class Experiment:
         # for key in self.data.keys():
         #     print("'" + key + "'")
 
-    def load_jsons(self, fit):
+    def load_jsons(self, refit):
         try:
             with open(os.path.join(self.folder, 'global.json'), "r") as read_file:
                 self.global_data = json.load(read_file)
         except Exception:
             print("No \'global.json\' file to be loaded")
 
-        if not fit:
+        if not refit:
             j_name = 'imageMeta.json'
-        elif fit:
+        elif refit:
             j_name = 'refit_imageMeta.json'
 
         with open(os.path.join(self.folder, j_name), "r") as read_file:
@@ -328,14 +329,14 @@ class Image:
         # if isinstance(origin, Point):
         #     origin = origin.x(), origin.y()
         # self._rect = QRectF(*origin, *size)
-        self._size = size
+        self._size = size # (width, height)
         self._origin = origin
         self._left = origin[0]
         self._right = origin[0] + size[0]
         self._bottom = origin[1] + size[1]
         self._top = origin[1]
         self._center = (origin[0] + size[0]/2, origin[1] + size[1]/2)
-        self.data = np.empty(resolution, np.float64)
+        self.data = np.empty(resolution, np.float64) # resolution = array shape
         self.unit = ''
 
     def resolution(self):

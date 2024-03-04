@@ -59,10 +59,12 @@ def b_xyz(a: Analysis, theta_nv: float=0, phi_nv: float=0):
 
         for i in range(3):
             b_lab[:, :, i] = np.real(np.fft.ifft2(np.fft.ifftshift(b_ft[i])))
+        
+        return b_lab
     
     else:
         raise AnalError('Unknown magnetic field on NV axis. Compute it using the method b_nv() from reconstruction.py')
-    return b_lab
+    
 
 def calc_Bxyz(b_nv=None, dx=None, dy=None, nv_x=0, nv_y=0, nv_z=0):
     x_num, y_num = np.shape(b_nv)

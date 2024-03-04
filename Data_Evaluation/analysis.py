@@ -215,6 +215,7 @@ class Analysis():
         # If the temperature is not correct, revert to original and set the intended temperature.
         xy_scaling = (self.__xy_range_interpolation() - 0) / (self.__xy_voltage_interpolation() - 0)
         self.extent = tuple([z * xy_scaling for z in self.extent])
+        self._extentWarning = True
 
     def crop_scan(self, axis: int, end: bool = True, line: int = None):
         """Truncates the scan data when the measurement was interrupted before finishing
@@ -337,7 +338,6 @@ class Analysis():
         return self.__averaged_guess(peak, dset)
     
     def missing_pixels(self, pxs: list):
-        #TODO: implement simial method as missing_-pixels_twotone()
         if len(pxs)==0:
             print('No more fits failed!')
             pass
@@ -348,7 +348,7 @@ class Analysis():
             f, c = self.crop(px, 0)
             d = self.rolling(c, 3)
             ff, cc = self.random_ommit(1, f, d)
-            bounds = ((0, -np.inf, 100e3, 0, 100e3), (0.5, np.inf, 3e6, 0.5, 3e6))
+            bounds = ((0, -np.inf, 100e3), (0.5, np.inf, 3e6))
             try:
                 popt, pcov = curve_fit(lorentzian, ff, cc, p0=guess, bounds=bounds)
                 values = np.array(uncertainties.correlated_values(popt, pcov))
@@ -359,24 +359,14 @@ class Analysis():
                         values[2].nominal_value,
                         values[2].std_dev,
                         values[0].nominal_value,
-                        values[0].std_dev,
-                        values[1].nominal_value + 3e6,
-                        values[1].std_dev,
-                        values[4].nominal_value,
-                        values[4].std_dev,
-                        values[3].nominal_value,
-                        values[3].std_dev]
+                        values[0].std_dev]
+                for i, key in enumerate(self.newFit.dtype.fields.keys()):
+                    self.newFit[key][row, col] = entry[i]
+                print(f'Fit values for pixel {px} succesfully replaced.')
             except ValueError:
                 print(f'Falied replacement at {px}')
                 for i, key in enumerate(self.newFit.dtype.fields.keys()):
                     self.newFit[key][row, col] = np.nan
-            # # order corresponding to QS3 convention left, central, right
-            # entry = [popt[1]-3e6, errors[1], popt[6], errors[6], popt[5], errors[5], 
-            #          popt[1], errors[1], popt[2], errors[2], popt[0], errors[0],
-            #          popt[1]+3e6, errors[1], popt[4], errors[4], popt[3], errors[3]]
-            for i, key in enumerate(self.newFit.dtype.fields.keys()):
-                self.newFit[key][row, col] = entry[i]
-            print(f'Fit values for pixel {px} succesfully replaced.')
 
     def missing_pixels_HF(self, pxs: list):
         #TODO: implement simial method as missing_-pixels_twotone()
@@ -409,17 +399,13 @@ class Analysis():
                         values[4].std_dev,
                         values[3].nominal_value,
                         values[3].std_dev]
+                for i, key in enumerate(self.newFit.dtype.fields.keys()):
+                    self.newFit[key][row, col] = entry[i]
+                print(f'Fit values for pixel {px} succesfully replaced.')
             except ValueError:
                 print(f'Falied replacement at {px}')
                 for i, key in enumerate(self.newFit.dtype.fields.keys()):
-                    self.newFit[key][row, col] = np.nan
-            # # order corresponding to QS3 convention left, central, right
-            # entry = [popt[1]-3e6, errors[1], popt[6], errors[6], popt[5], errors[5], 
-            #          popt[1], errors[1], popt[2], errors[2], popt[0], errors[0],
-            #          popt[1]+3e6, errors[1], popt[4], errors[4], popt[3], errors[3]]
-            for i, key in enumerate(self.newFit.dtype.fields.keys()):
-                self.newFit[key][row, col] = entry[i]
-            print(f'Fit values for pixel {px} succesfully replaced.')
+                    self.newFit[key][row, col] = np.nan            
 
     def missing_pixels_twotone(self, pxs: list):
         if len(pxs)==0:

@@ -36,11 +36,11 @@ def plot_fraw(name, data, lines, **kwargs):
     plt.show()
 
 def quick_plot(name, data, extent, **kwargs):
-    extent = tuple(1e6 * z for z in enumerate(extent))
+    extent_um = tuple(1e6 * z for z in extent) #scaling
     kw = {'cmap': 'viridis', 
           'interpolation': None,
           'origin': 'lower',
-          'extent': extent}
+          'extent': extent_um}
     kw.update(kwargs)
     plt.figure()
     plt.title(f'{name}')
@@ -49,6 +49,10 @@ def quick_plot(name, data, extent, **kwargs):
     plt.ylabel('y ($\mu$m)')
     plt.colorbar()
     plt.show()
+
+#####################################
+#  methods for Image class members  #
+#####################################  
 
 def data_to_image(a: Analysis, data: str):
     # img = Image(resolution=a., size=)
@@ -64,31 +68,37 @@ def find_nearest(x0: np.ndarray, x: float):
     return int(idx)
 
 def arb_linecut(image: Image, pt1: tuple, pt2: tuple):
-    """Obtain linecut along arbitrary linear function defined by two points
+    """Obtain linecut along arbitrary linear function defined between two points
 
     Args:
-        image (Image): confocal scan to obtain linecut from
-        pt1 (tuple): (x, y) 1st point defining linecut
-        pt2 (tuple): (x, y) 2nd point defining linecut
+        image (Image): scan data obtained using the method `data_to_image()`
+        pt1 (tuple): (x, y) 1st point defining linecut, in meter
+        pt2 (tuple): (x, y) 2nd point defining linecut, in meter
 
     Returns:
-        np.ndarray: arbitrary linecut data, has dimension of x axis
-        np.poly1d: fit function of arbitrary linecut
+        numpy.ndarray: arbitrary linecut data, has dimension of x axis
+        numpy.poly1d: fit function of arbitrary linecut
+        tuple(numpy.ndarray, numpy.ndarray): x & y indices for data linecut
     """
-    x = np.array([pt1[0], pt2[0]])
-    y = np.array([pt1[1], pt2[1]])
-    params = np.polyfit(x, y, 1)
+    x = image.x()
+    y = image.y()
+    params = np.polyfit(np.array([pt1[0], pt2[0]]), np.array([pt1[1], pt2[1]]), 1)
     line = np.poly1d(params)
 
-    n = image.data.shape[0]
-    on_line = line(image.x())
-    idx = np.zeros_like(on_line, dtype=int)
+    x_lim = np.sort(np.array([find_nearest(pt1[0], x), find_nearest(pt2[0], x)]))
+    x_idx = np.arange(x_lim[0], x_lim[1]+1) # x indices
+    y_idx = np.zeros_like(x_idx) # y indices, to be determined
+    cut = np.zeros(x_idx.shape) # linecut data
 
-    cut = np.zeros(n)
-    for i in range(n):
-        idx[i] = find_nearest(image.y(), on_line[i])
-        cut[i] = image.data[i, idx[i]]
-    return cut, line
+    for i, j in enumerate(x_idx):
+        y_idx[i] = find_nearest(y, line(x[j]))
+        cut[i] = image.data[j, y_idx[i]]
+
+    return cut, line, (x_idx, y_idx)
+
+#############
+#  saving   #
+#############
 
 def saveFigure(path: str, name: str, dir_name: str='plots', timestamp: bool=False, extension: str=None):
     """Standardize routine to save plotted data.

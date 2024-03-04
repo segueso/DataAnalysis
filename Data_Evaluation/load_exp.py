@@ -5,8 +5,8 @@ import numpy as np
 import os
 import matplotlib.pyplot as plt
 
-from scipy.signal import find_peaks
-from scipy.optimize import curve_fit
+# from scipy.signal import find_peaks
+# from scipy.optimize import curve_fit
 from lxml import etree
 
 class ParamError(Exception):
@@ -322,7 +322,9 @@ class Experiment:
     #     return min(popt[0:3]),  max(popt[0:3])
     
 class Image:
-    """Class for representing an image. QS3-independent version"""
+    """Class for representing an image. 
+    QS3-independent version - use only if strictly necessary
+    """
     def __init__(self, resolution=(1,1), size=(1,1), origin=(0,0)):
         # if isinstance(size, QSizeF):
         #     size = size.width(), size.height()

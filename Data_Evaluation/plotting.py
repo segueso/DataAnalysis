@@ -95,6 +95,35 @@ def arb_linecut(image: Image, pt1: tuple, pt2: tuple):
         cut[i] = image.data[j, y_idx[i]]
 
     return cut, line, (x_idx, y_idx)
+def arb_linecut(a: Analysis, data, pt1: tuple, pt2: tuple):
+    """Obtain linecut along arbitrary linear function defined between two points
+
+    Args:
+        a (Analysis): data
+        data (numpy.ndarray): 
+        pt1 (tuple): (x, y) 1st point defining linecut, in meter
+        pt2 (tuple): (x, y) 2nd point defining linecut, in meter
+
+    Returns:
+        numpy.ndarray: arbitrary linecut data, has dimension of x axis
+        numpy.poly1d: fit function of arbitrary linecut
+        tuple(numpy.ndarray, numpy.ndarray): x & y indices for data linecut
+    """
+    x = a.get_x()
+    y = a.get_y()
+    params = np.polyfit(np.array([pt1[0], pt2[0]]), np.array([pt1[1], pt2[1]]), 1)
+    line = np.poly1d(params)
+
+    x_lim = np.sort(np.array([find_nearest(pt1[0], x), find_nearest(pt2[0], x)]))
+    x_idx = np.arange(x_lim[0], x_lim[1]+1) # x indices
+    y_idx = np.zeros_like(x_idx) # y indices, to be determined
+    cut = np.zeros(x_idx.shape) # linecut data
+
+    for i, j in enumerate(x_idx):
+        y_idx[i] = find_nearest(y, line(x[j]))
+        cut[i] = data[j, y_idx[i]]
+
+    return cut, line, (x_idx, y_idx)
 
 #############
 #  saving   #

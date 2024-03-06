@@ -43,6 +43,7 @@ class Analysis():
         self._keys = exp.data.keys()
         self._units = exp.imageMeta_data['units']
         self._rect = exp.imageMeta_data['rect']
+        self.__create_image(exp)
         # self._extentWarning = False
 
         self.data = self._original.copy() # will change after crop
@@ -61,6 +62,15 @@ class Analysis():
         self.bnv = None
 
     ### Private methods
+    def __create_image(self, exp: Experiment):
+        self.image = {'size': self._rect['size'],
+                      'left': exp._left,
+                      'right': exp._right,
+                      'bottom': exp._bottom,
+                      'top': exp._top,
+                      'center': self._rect['center'],
+                      'resolution': self._rect['res']}
+
     def __fails(self, data: np.ndarray):
         nans = []
         for i in range(len(data)):
@@ -205,6 +215,12 @@ class Analysis():
         print('INFO: Original scan size & extent were reset.')
 
     ## inquiring methods
+    def get_x(self):
+        return np.linspace(self.image['left'], self.image['right'], self.shape[0], endpoint=False)
+    
+    def get_y(self):
+        return np.linspace(self.image['bottom'], self.image['top'], self.shape[1], endpoint=False)
+    
     def get_lines(self):
         return (0, self.shape[0], 0, self.shape[1])
     
@@ -261,7 +277,7 @@ class Analysis():
             self.extent = tuple(extent)
             self.shape = tuple(shape)
         
-    def crop(self, px: tuple, cut: int=0):
+    def crop_trace(self, px: tuple, cut: int=0):
         row = px[0]
         column = px[1]
         if cut == 0:
@@ -345,7 +361,7 @@ class Analysis():
             row, col = px
             guess = list(self.__single_guess(peak=0, px=px, dset=1))
             # print(guess)
-            f, c = self.crop(px, 0)
+            f, c = self.crop_trace(px, 0)
             d = self.rolling(c, 3)
             ff, cc = self.random_ommit(1, f, d)
             bounds = ((0, -np.inf, 100e3), (0.5, np.inf, 3e6))
@@ -378,7 +394,7 @@ class Analysis():
             guess = list(self.__single_guess(peak=0, px=px, dset=1))
             guess.extend([guess[0], guess[2]])
             print(guess)
-            f, c = self.crop(px, 0)
+            f, c = self.crop_trace(px, 0)
             d = self.rolling(c, 3)
             ff, cc = self.random_ommit(1, f, d)
             bounds = ((0, -np.inf, 100e3, 0, 100e3), (0.5, np.inf, np.inf, 0.5, np.inf))
@@ -416,7 +432,7 @@ class Analysis():
             guess = list(self.__single_guess(peak=1, px=px, dset=1))
             guess.extend([guess[0]/2, guess[2], guess[0]/2, guess[2]])
             # print(guess)
-            f, c = self.crop(px, 0)
+            f, c = self.crop_trace(px, 0)
             d = self.rolling(c, 3)
             ff, cc = self.random_ommit(1, f, d)
             bounds = ((0, -np.inf, 100e3, 0, 100e3, 0, 100e3), (0.5, np.inf, 2e6, 0.5, 2e6, 0.5, 2e6))
@@ -476,7 +492,7 @@ class Analysis():
 
                 while k<attempts and not success:
                     try:
-                        f, c = self.crop((i, j), cut)
+                        f, c = self.crop_trace((i, j), cut)
                         d = self.rolling(c, roll)
                         ff, cc = self.random_ommit(n, f, d)
                         popt, pcov = curve_fit(lorentzian, ff, cc, p0=guess[i, j].tolist())
@@ -549,7 +565,7 @@ class Analysis():
 
                 while k<attempts and not success:
                     try:
-                        f, c = self.crop((i, j), cut)
+                        f, c = self.crop_trace((i, j), cut)
                         d = self.rolling(c, roll)
                         ff, cc = self.random_ommit(n, f, d)
                         guess = guessed[i, j].tolist()
@@ -667,7 +683,7 @@ class Analysis():
 
                 while k<attempts and not success:
                     try:
-                        f, c = self.crop((i, j), cut)
+                        f, c = self.crop_trace((i, j), cut)
                         d = self.rolling(c, roll)
                         ff, cc = self.random_ommit(n, f, d)
                         guess = guessed[i, j].tolist()

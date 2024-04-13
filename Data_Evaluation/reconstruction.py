@@ -24,7 +24,7 @@ def bnv(a: Analysis, gamma: float=GAMMA_E, peak: int=0, ret: bool=False):
     Returns:
         numpy.ndarray: computed magnetic field strength on the NV axis. Has the size of the loaded experiment data
     """
-    a.bnv = (a.data[f'odmr:resonanceFrequency{peak}']) - np.mean(a.data[f'odmr:resonanceFrequency{peak}'])/gamma
+    a.bnv = (a.data[f'odmr:resonanceFrequency{peak}'] - np.mean(a.data[f'odmr:resonanceFrequency{peak}']))/gamma
     if ret: 
         return a.bnv
     

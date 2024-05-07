@@ -36,10 +36,17 @@ class Analysis():
         self._shape = exp.shape # initial shape
         self._extent = exp.get_extent() # (m)
         self._steps = (exp.dx, exp.dy) # (m)
-        self._freq = exp.exp_dict['frequency']
-        self._sig = exp.exp_dict['sig']
-        self._ref = exp.exp_dict['ref']
-        self._contrast = exp.exp_dict['contrast']
+        if len(exp.exp_dict) > 0: # check if there is any data
+            self._freq = exp.exp_dict['frequency']
+            self._sig = exp.exp_dict['sig']
+            if 'ref' in exp.exp_dict:
+                self._ref = exp.exp_dict['ref']
+            else:
+                self._ref = None
+            if 'contrast' in exp.exp_dict:
+                self._contrast = exp.exp_dict['contrast']
+            else:
+                self._contrast = None
         self._keys = exp.data.keys()
         self._units = exp.imageMeta_data['units']
         self._rect = exp.imageMeta_data['rect']
@@ -68,8 +75,8 @@ class Analysis():
                       'right': exp._right,
                       'bottom': exp._bottom,
                       'top': exp._top,
-                      'center': self._rect['center'],
-                      'resolution': self._rect['res']}
+                      'center': self._rect['center']}#,
+                    #   'resolution': self._rect['res']} pro never needed
 
     def __fails(self, data: np.ndarray):
         nans = []

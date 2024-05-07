@@ -29,14 +29,33 @@ def bnv(a: Analysis, gamma: float=GAMMA_E, peak: int=0, ret: bool=False):
         return a.bnv
     
 def unit_nv(theta_nv: float, phi_nv: float):
+    """Generates a unit vector in the direction of the NV axis, given the polar and azimuthal angles in degrees.
+
+    Args:
+        theta_nv (float): angle between the NV axis and the z-axis, degrees
+        phi_nv (float): angle between the projection of the NV axis on the xy-plane and the x-axis, degrees
+
+    Returns:
+        float, float, float: x, y, z components of the unit vector in the direction of the NV axis
+    """
     t_rad = np.radians(theta_nv)
     p_rad = np.radians(phi_nv)
-    e_nv = tuple(np.sin(t_rad) * np.cos(p_rad),
-                 np.sin(t_rad) * np.sin(p_rad),
-                 np.cos(t_rad))
-    return e_nv
+    return np.sin(t_rad) * np.cos(p_rad), np.sin(t_rad) * np.sin(p_rad), np.cos(t_rad)
 
 def b_xyz(a: Analysis, theta_nv: float=0, phi_nv: float=0):
+    """Computes the magnetic field in the lab frame, given the magnetic field on the NV axis and the orientation of the NV axis.
+
+    Args:
+        a (Analysis): measurement data, accessed via the Analysis class.
+        theta_nv (float, optional): nv axis polar angle, in degrees. Defaults to 0.
+        phi_nv (float, optional): nv axis azimuthal angle, in degrees. Defaults to 0.
+
+    Raises:
+        AnalError: if the magnetic field on the NV axis is not computed yet.
+
+    Returns:
+        numpy.ndarray: magnetic field in the lab frame, has the size of the loaded experiment data
+    """
     if a.bnv is not None:
         rows, cols = np.shape(a.bnv)
         b_lab = np.zeros((rows, cols, 3)) 
@@ -64,34 +83,3 @@ def b_xyz(a: Analysis, theta_nv: float=0, phi_nv: float=0):
     
     else:
         raise AnalError('Unknown magnetic field on NV axis. Compute it using the method b_nv() from reconstruction.py')
-    
-
-def calc_Bxyz(b_nv=None, dx=None, dy=None, nv_x=0, nv_y=0, nv_z=0):
-    x_num, y_num = np.shape(b_nv)
-
-    bft = np.fft.fftshift(np.fft.fft2(b_nv))
-
-    bxft = np.zeros(np.shape(bft), dtype="complex_")
-    byft = np.zeros(np.shape(bft), dtype="complex_")
-    bzft = np.zeros(np.shape(bft), dtype="complex_")
-    B = np.zeros((x_num, y_num, 3))     # the not cropped version
-    machine_eps = 0.0000000001
-    KX = 2 * np.pi * np.fft.fftshift(np.fft.fftfreq(x_num, d=dx)) + machine_eps  # machine epsilon
-    KY = 2 * np.pi * np.fft.fftshift(np.fft.fftfreq(y_num, d=dy)) + machine_eps  # machine epsilon
-    for x in range(x_num):
-        kx = KX[x]
-        for y in range(y_num):
-            ky = KY[y]
-            k = np.sqrt(kx**2 + ky**2)
-            bxft[x][y] = -1j*kx*bft[x][y]/(-1j*nv_x*kx -1j*nv_y*ky + nv_z*k)
-            byft[x][y] = -1j*ky*bft[x][y]/(-1j*nv_x*kx -1j*nv_y*ky + nv_z*k)
-            bzft[x][y] = k*bft[x][y]/(-1j*nv_x*kx -1j*nv_y*ky + nv_z*k)
-    # convert FT of b back to real space
-    bx = np.real(np.fft.ifft2(np.fft.ifftshift(bxft)))
-    by = np.real(np.fft.ifft2(np.fft.ifftshift(byft)))
-    bz = np.real(np.fft.ifft2(np.fft.ifftshift(bzft)))
-
-    B[:, :, 0] = np.real(bx)
-    B[:, :, 1] = np.real(by)
-    B[:, :, 2] = np.real(bz)
-    return B

@@ -104,13 +104,25 @@ class Experiment:
     
     def load_counts(self):
         with h5py.File(os.path.join(self.folder, 'seq0', 'binList.h5'), 'r') as f:
-            data_key = list(f.keys())[0]
-            self.binList_data = np.array(f[data_key])
+            keys = list(f.keys())
+            # check if there are any groups in the file, included for compatibility with QSM data
+            if len(keys) > 0:
+                data_key = list(f.keys())[0]
+                self.binList_data = np.array(f[data_key])
+            else:
+                self.binList_data = None # print("No groups found in the file.")
+
             # bin lists work the exact same for every pixel, thus it is 1 dimensional
 
         with h5py.File(os.path.join(self.folder, 'seq0', 'integratedCounts.h5'), 'r') as f:
-            data_key = list(f.keys())[0]
-            self.integratedCounts_data = np.array(f[data_key])
+            keys = list(f.keys())
+            # check if there are any groups in the file, included for compatibility with QSM data
+            if len(keys) > 0:
+                data_key = list(f.keys())[0]
+                self.integratedCounts_data = np.array(f[data_key])
+            else:
+                self.integratedCounts_data = None
+
             # counts and timetag are the two data points at each 3D position
             # shape is (x pixels, y pixels, len(binList)) --> 3D
 
@@ -124,9 +136,15 @@ class Experiment:
         if exp_file is None:
             raise ParamError
         with h5py.File(os.path.join(eval_path, exp_file), 'r') as f:
-            data_key = list(f.keys())[0]
-            self.exp_data = np.array(f[data_key])
-            self.exp_t = np.linspace(1, self.exp_data.shape[2], self.exp_data.shape[2])
+            keys = list(f.keys())
+            # check if there are any groups in the file, included for compatibility with QSM data
+            if len(keys) > 0:
+                data_key = list(f.keys())[0]
+                self.exp_data = np.array(f[data_key])
+                self.exp_t = np.linspace(1, self.exp_data.shape[2], self.exp_data.shape[2])
+            else:
+                self.exp_data = None
+                self.exp_t = None
         # check for scope and load the data
         if 'scope.h5' in os.listdir(eval_path):
             with h5py.File(os.path.join(eval_path, 'scope.h5'), 'r') as f:

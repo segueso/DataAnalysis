@@ -7,7 +7,7 @@ from scipy.optimize import curve_fit
 from copy import deepcopy
 
 sys.path.append('..')
-from analysis import Analysis, AnalError
+from analysis import Analysis, AnalysisError
 
 GAMMA_E = 28.024951e9 # Hz/T
 
@@ -51,7 +51,7 @@ def b_xyz(a: Analysis, theta_nv: float=0, phi_nv: float=0):
         phi_nv (float, optional): nv axis azimuthal angle, in degrees. Defaults to 0.
 
     Raises:
-        AnalError: if the magnetic field on the NV axis is not computed yet.
+        AnalysisError: if the magnetic field on the NV axis is not computed yet.
 
     Returns:
         numpy.ndarray: magnetic field in the lab frame, has the size of the loaded experiment data
@@ -82,4 +82,4 @@ def b_xyz(a: Analysis, theta_nv: float=0, phi_nv: float=0):
         return b_lab
     
     else:
-        raise AnalError('Unknown magnetic field on NV axis. Compute it using the method b_nv() from reconstruction.py')
+        raise AnalysisError('Unknown magnetic field on NV axis. Compute it using the method b_nv() from reconstruction.py')

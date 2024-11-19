@@ -11,7 +11,7 @@ from copy import deepcopy
 sys.path.append('..') # look for modules in parent directory
 from load_exp import Experiment
 
-# Calibration of stages:
+# Calibration of stages (from calibration grid TGQ1):
 RT = 295 # K
 RT_Z_SCALING = 0.75*0.02/0.032 # um/V
 RT_XY_SCALING = 7.5*3/2.08 # um/V
@@ -22,7 +22,8 @@ LT_Z_SCALING = 0.08*0.02/0.009 # um/V
 LT_XY_SCALING = 1.2*3/1.25 # um/V
 V_LT = 10 # V, max Voltage at LT w/o gain (QS3: 7.5V)
 
-lorentzian = lambda x, I, x0, gamma:1 - I * (gamma / 2)**2 / ((x - x0)**2 + (gamma / 2)**2)
+#order of arguments: freq, contrast, res, fwhm
+lorentzian = lambda x, I, x0, gamma: 1 - I * (gamma / 2)**2 / ((x - x0)**2 + (gamma / 2)**2)
 HFLorentzian = lambda x, I0, x0, gamma0, I1, gamma1: 1 - I0 * (gamma0 / 2)**2 / ((x - x0)**2 + (gamma0 / 2)**2) - I1 * (gamma1 / 2)**2 / ((x - (x0+3e6))**2 + (gamma1 / 2)**2)
 twoToneLorentzian = lambda x, I0, x0, gamma0, I1, gamma1, I2, gamma2: lorentzian(x, I0, x0, gamma0) + lorentzian(x, I1, x0+3e6, gamma1) + lorentzian(x, I2, x0-3e6, gamma2) - 2
 

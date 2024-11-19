@@ -120,7 +120,7 @@ class Analysis():
                 guess[i, j][0], guess[i, j][1], guess[i, j][2] = self.__single_guess(peak, (i, j), dset)
         return guess
     
-    def __xy_voltage_interpolation(self):
+    def __voltage_interpolation(self):
         return V_LT + (self.temp - LT) / (RT - LT) * (V_RT - V_LT)
 
     def __xy_range_interpolation(self):

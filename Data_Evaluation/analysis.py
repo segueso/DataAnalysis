@@ -523,10 +523,10 @@ class Analysis():
                         values = np.array(uncertainties.correlated_values(popt, pcov))
 
                         # check physicality of fit at resonance
-                        if not 2.5e9 < values[1].nominal_value < 3e9:
-                            raise RuntimeError
+                        if not 2e9 < values[1].nominal_value < 4e9:
+                            raise RuntimeError('Fit value out of range [2 GHz, 4GHz]')
                         if values[1].std_dev > 10e6:
-                            raise RuntimeError
+                            raise RuntimeError('Fit error too high')
                         
                         self.newFit['odmr:resonanceFrequency0'][i, j] = values[1].nominal_value
                         self.newFit['odmr:resonanceFrequency_err0'][i, j] = values[1].std_dev

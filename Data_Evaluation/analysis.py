@@ -128,7 +128,17 @@ class Analysis():
         """
         rRT = V_RT * RT_XY_SCALING # calibrated range, based on max. voltage
         rLT = V_LT * LT_XY_SCALING 
-        vT = self.__xy_voltage_interpolation() # max voltage at current temperature
+        vT = self.__voltage_interpolation() # max voltage at current temperature
+
+        return vT * (rLT / V_LT + (self.temp - LT) / (RT - LT) * (rRT / V_RT - rLT / V_LT))
+    
+    def __z_range_interpolation(self):
+        """Based on QS3 method & Patrick's implementation following official attocube documentation (07.2021). 
+        Interpolates based on the voltage limits and their corresponding scan range limits, calibrated manually in the setup.
+        """
+        rRT = V_RT * RT_Z_SCALING # calibrated range, based on max. voltage
+        rLT = V_LT * LT_Z_SCALING
+        vT = self.__voltage_interpolation() # max voltage at current temperature
 
         return vT * (rLT / V_LT + (self.temp - LT) / (RT - LT) * (rRT / V_RT - rLT / V_LT))
     
@@ -236,9 +246,16 @@ class Analysis():
         """Updates the (metric) extent of the scan, by interpolating over the temperature"""
         print('Transforming into metric extent at ', self.temp, ' K.')
         # If the temperature is not correct, revert to original and set the intended temperature.
-        xy_scaling = (self.__xy_range_interpolation() - 0) / (self.__xy_voltage_interpolation() - 0)
+        xy_scaling = (self.__xy_range_interpolation() - 0) / (self.__voltage_interpolation() - 0)
         self.extent = tuple([z * xy_scaling for z in self.extent])
         self._extentWarning = True
+
+    def height_interpolation(self):
+        """returns the scaling factor for the height of the scan, based on the temperature"""
+        # If the temperature is not correct, revert to original and set the intended temperature.
+        z_scaling = (self.__z_range_interpolation() - 0) / (self.__voltage_interpolation() - 0)
+        print('Height scaling factor at ', self.temp, ' K is ', z_scaling)
+        return z_scaling
 
     def crop_scan(self, axis: int, end: bool = True, line: int = None):
         """Truncates the scan data when the measurement was interrupted before finishing

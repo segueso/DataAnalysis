@@ -5,6 +5,7 @@ from datetime import datetime
 
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.interpolate import interp2d
 
 sys.path.append('..') # look for modules in parent directory
 from load_exp import Image
@@ -95,6 +96,7 @@ def find_nearest(x0: np.ndarray, x: float):
 #         cut[i] = image.data[j, y_idx[i]]
 
 #     return cut, line, (x_idx, y_idx)
+
 def arb_linecut(a: Analysis, data, pt1: tuple, pt2: tuple):
     """Obtain linecut along arbitrary linear function defined between two points
 
@@ -115,16 +117,80 @@ def arb_linecut(a: Analysis, data, pt1: tuple, pt2: tuple):
     line = np.poly1d(params)
 
     x_lim = np.sort(np.array([find_nearest(pt1[0], x), find_nearest(pt2[0], x)]))
-    print('x0: ', x_lim[0], 'xN: ', x_lim[-1], 'N: ', x_lim.shape)
-    x_idx = np.arange(x_lim[0], x_lim[1]+1) # x indices
-    y_idx = np.zeros_like(x_idx) # y indices, to be determined
-    cut = np.zeros(x_idx.shape) # linecut data
+    y_lim = np.sort(np.array([find_nearest(pt1[1], y), find_nearest(pt2[1], y)]))
+    print('    x0: ', x_lim[0], 'xN: ', x_lim[-1])
+    print('    y0: ', y_lim[0], 'yN: ', y_lim[-1])
+    length = int(np.hypot(x_lim[-1] - x_lim[0], y_lim[-1] - y_lim[0]))
+    x_idx = np.linspace(x_lim[0], x_lim[-1], length)
+    y_idx = np.linspace(y_lim[0], y_lim[-1], length)
+    # x_idx = np.arange(x_lim[0], x_lim[1]+1) # x indices
+    # y_idx = np.arange(y_lim[0], y_lim[1]+1) # y indices, to be determined
+    # cut = np.zeros(x_idx.shape) # linecut data
 
-    for i, j in enumerate(x_idx):
-        y_idx[i] = find_nearest(y, line(x[j]))
-        cut[i] = data[j, y_idx[i]]
+    cut = data[x_idx.astype(np.int), y_idx.astype(np.int)]
 
-    return cut, line, (x_idx, y_idx)
+    # if x_idx.shape[0] > y_idx.shape[0]:
+    #     y_idx = np.zeros_like(x_idx)
+    #     cut = np.zeros(x_idx.shape)
+    #     for i, j in enumerate(x_idx):
+    #         y_idx[i] = find_nearest(y, line(x[j]))
+    #         cut[i] = data[j, y_idx[i]]
+    # else:
+    #     x_idx = np.zeros_like(y_idx)
+    #     cut = np.zeros(y_idx.shape)
+    #     for i, j in enumerate(y_idx):
+    #         x_idx[i] = find_nearest(x, line(y[j]))
+    #         cut[i] = data[x_idx[i], j]
+
+    # for i, j in enumerate(x_idx):
+    #     y_idx[i] = find_nearest(y, line(x[j]))
+    #     cut[i] = data[j, y_idx[i]]
+
+    return cut, line, (x_lim, y_lim)#(x_idx, y_idx)
+
+# def arb_linecut(a: Analysis, data, pt1: tuple, pt2: tuple):
+#     from scipy.ndimage import map_coordinates
+#     """Obtain linecut along arbitrary linear function defined between two points
+
+#     Args:
+#         a (Analysis): data
+#         data (numpy.ndarray): 
+#         pt1 (tuple): (x, y) 1st point defining linecut, in meter
+#         pt2 (tuple): (x, y) 2nd point defining linecut, in meter
+
+#     Returns:
+#         numpy.ndarray: arbitrary linecut data, has dimension of x axis
+#         numpy.poly1d: fit function of arbitrary linecut
+#         tuple(numpy.ndarray, numpy.ndarray): x & y indices for data linecut
+#     """
+#     x = a.get_x()
+#     y = a.get_y()
+#     params = np.polyfit(np.array([pt1[0], pt2[0]]), np.array([pt1[1], pt2[1]]), 1)
+#     line = np.poly1d(params)
+
+#     x_lim = np.sort(np.array([find_nearest(pt1[0], x), find_nearest(pt2[0], x)]))
+#     y_lim = np.sort(np.array([find_nearest(pt1[1], y), find_nearest(pt2[1], y)]))
+#     print('    x0: ', x_lim[0], 'xN: ', x_lim[-1])
+#     print('    y0: ', y_lim[0], 'yN: ', y_lim[-1])
+    
+#     # Generate points along the line
+#     # num_points = max(x_lim[1] - x_lim[0], y_lim[1] - y_lim[0]) + 1
+#     num_points = 100
+#     # x_points = np.linspace(pt1[0], pt2[0], num_points)
+#     x_points = np.linspace(x_lim[0], x_lim[-1], num_points)
+#     # y_points = line(x_points)
+#     y_points = np.linspace(y_lim[0], y_lim[-1], num_points)
+    
+#     # Interpolate the data
+#     # interpolator = interp2d(x, y, data, kind='linear')
+#     # cut = interpolator(x_points, y_points)
+#     cut = map_coordinates(data, np.vstack((x_points, y_points)))
+    
+#     # Find the nearest indices for x and y points
+#     x_idx = np.array([find_nearest(xi, x) for xi in x_points])
+#     y_idx = np.array([find_nearest(yi, y) for yi in y_points])
+
+#     return cut, line, (x_lim, y_lim)#(x_idx, y_idx)
 
 #############
 #  saving   #

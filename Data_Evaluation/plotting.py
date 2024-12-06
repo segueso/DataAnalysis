@@ -127,7 +127,7 @@ def arb_linecut(a: Analysis, data, pt1: tuple, pt2: tuple):
     # y_idx = np.arange(y_lim[0], y_lim[1]+1) # y indices, to be determined
     # cut = np.zeros(x_idx.shape) # linecut data
 
-    cut = data[x_idx.astype(np.int), y_idx.astype(np.int)]
+    cut = data[x_idx.astype(int), y_idx.astype(int)]
 
     # if x_idx.shape[0] > y_idx.shape[0]:
     #     y_idx = np.zeros_like(x_idx)

@@ -144,7 +144,7 @@ class LinecutTool():
             valid_mask = (rr >= 0) & (rr < self.data.shape[0]) & (cc >= 0) & (cc < self.data.shape[1])
             rr, cc = rr[valid_mask], cc[valid_mask]
 
-            line_cut = self.data[rr, cc].tolist()
+            line_cut = self.data[rr, cc] #.tolist()
             lines.append(line_cut)
             self.ax_profile.plot(line_cut, label=f'Cut {i+1}')
 
@@ -154,9 +154,9 @@ class LinecutTool():
         plt.draw()
         if self.numcuts > 1:
             self.ax_profile.legend()
-            return np.array(lines)
+            return np.array(lines, dtype=object), [left_edge, right_edge]
         else:
-            return np.array(lines[0])
+            return np.array(lines[0]), [left_edge, right_edge]
 
     def update_roi(self, event=None):
         """ Update the region of interest based on slider changes and redraw the figure. """

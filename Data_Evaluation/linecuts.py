@@ -18,15 +18,18 @@ class Rect():
     Rectangle class for drawing rotated rectangles on images to generate linecuts
     """
 
-    def __init__(self):
-        self.center = np.array([50, 50])
-        self.width = 30
-        self.height = 10
-        self.angle = 0
-        
-        corners = self.get_rotated_corners()
+    def __init__(self, corners=None):
+        if corners is None:
+            self.center = np.array([50, 50])
+            self.width = 30
+            self.height = 10
+            self.angle = 0
+            
+            corners = self.get_rotated_corners()
+        else:
+            self.load(corners)
         self.rect = patches.Polygon(corners, closed=True, fill=False, edgecolor='w', linewidth=2, linestyle='--')
-    
+
     def draw(self):
         corners = self.get_rotated_corners()
         self.rect.set_xy(corners[[0, 1, 2, 3, 0]])

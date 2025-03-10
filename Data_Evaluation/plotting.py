@@ -3,9 +3,10 @@ import sys
 
 from datetime import datetime
 
-import matplotlib.pyplot as plt
 import numpy as np
-from scipy.interpolate import interp2d
+import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
+# import matplotlib.patches as patches
 
 sys.path.append('..') # look for modules in parent directory
 from load_exp import Image
@@ -231,3 +232,18 @@ def saveFigure(path: str, name: str, dir_name: str='plots', timestamp: bool=Fals
         else:
             plotName = os.path.join(fmtdir, name)
         plt.savefig(plotName + '.' + extension)
+
+################
+#  Colormaps   #
+################
+
+def vartma():
+    start_color = (179/255, 0/255, 134/255)
+    lower = (207/255, 54/255, 140/255)  # RGB values normalized to [0, 1]
+    middle = (0, 0, 0)
+    upper = (13/255, 144/255, 224/255)
+    end_color = (0/255, 136/255, 204/255)
+
+    return LinearSegmentedColormap.from_list('vartmaBlab', [(0, start_color),(0.15, lower), (0.5, middle), (0.85, upper), (1, end_color)], N=255)
+
+plt.colormaps.register(cmap=vartma(), name='vartmaBlab') # register colormap

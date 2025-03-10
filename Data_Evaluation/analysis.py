@@ -234,10 +234,10 @@ class Analysis():
 
     ## inquiring methods
     def get_x(self):
-        return np.linspace(self.image['left'], self.image['right'], self.shape[0], endpoint=False)
+        return np.linspace(self.image['left'], self.image['right']-1, self.shape[0], endpoint=False)
     
     def get_y(self):
-        return np.linspace(self.image['bottom'], self.image['top'], self.shape[1], endpoint=False)
+        return np.linspace(self.image['bottom'], self.image['top']-1, self.shape[1], endpoint=False)
     
     def get_lines(self):
         return (0, self.shape[0], 0, self.shape[1])

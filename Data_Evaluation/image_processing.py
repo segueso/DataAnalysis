@@ -77,10 +77,9 @@ class Image:
     
     def pad_image(self, pad_width: int=1):
         """
-        Pads a 2D data set (image) with its border values.
+        Pads a 2D data set (image object) with its border values.
         
         Parameters:
-        image (2D numpy array): The input image to be padded.
         pad_width (int): The number of pixels to pad around the edges of the image.
         
         Returns:

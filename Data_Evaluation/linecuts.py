@@ -55,6 +55,14 @@ class Rect():
         corners = self.get_rotated_corners()
         self.rect.set_xy(corners[[0, 1, 2, 3, 0]])
 
+    def load(self, corners):
+        self.width = np.linalg.norm(corners[0] - corners[1])
+        self.height = np.linalg.norm(corners[1] - corners[2])
+        self.angle = np.degrees(np.arctan2(corners[1, 1] - corners[0, 1], corners[1, 0] - corners[0, 0]))
+        self.center = np.mean(corners, axis=0)
+        print('Loaded ROI: w=', self.width, ', h=', self.height, ', phi=', self.angle, ', center=', self.center)
+
+
 class LinecutTool():
     """
     A tool for visualizing and manipulating linecuts on a given dataset.
@@ -76,7 +84,7 @@ class LinecutTool():
             Displays the matplotlib figure.
     """
     def __init__(self, data: np.ndarray, roi: Rect, name: str='Exp. Name'):
-        # self.a = a
+        plt.close('all')
         self.data = data
         self.roi = roi
         self.numcuts = 1

@@ -126,7 +126,13 @@ class LinecutTool():
             self.sliders[name] = slider
     
     def extract_linecut(self):
-        """ """
+        """"
+        Extracts the linecut data from the dataset and updates the linecut plot.
+        
+        Returns:
+            ndarray: The linecut data.
+            tuple: The left and right edges of the region of interest.
+        """
         self.ax_profile.clear()
 
         corners = self.roi.get_rotated_corners()

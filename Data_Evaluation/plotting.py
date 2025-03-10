@@ -145,11 +145,12 @@ def saveFigure(path: str, name: str, dir_name: str='plots', timestamp: bool=Fals
 ################
 
 def vartma():
-    start_color = (179/255, 0/255, 134/255)
-    lower = (207/255, 54/255, 140/255)  # RGB values normalized to [0, 1]
+    # RGB values normalized to [0, 1]
+    end_color = (179/255, 0/255, 134/255)
+    upper = (207/255, 54/255, 140/255)  
     middle = (0, 0, 0)
-    upper = (13/255, 144/255, 224/255)
-    end_color = (0/255, 136/255, 204/255)
+    lower = (13/255, 144/255, 224/255)
+    start_color = (0/255, 136/255, 204/255)
 
     return LinearSegmentedColormap.from_list('vartmaBlab', [(0, start_color),(0.15, lower), (0.5, middle), (0.85, upper), (1, end_color)], N=255)
 

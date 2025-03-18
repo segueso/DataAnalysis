@@ -107,8 +107,8 @@ class LinecutTool():
         slider_params = [
             ('Num Cuts', 1, 30, self.numcuts, 0.85),
             ('Rotation (°)', -90, 90, self.roi.angle, 0.75),
-            ('Width', 5, self.data.shape[1]//2, self.roi.width, 0.7),
-            ('Height', 5, self.data.shape[0]//2, self.roi.height, 0.65),
+            ('Width', 5, self.data.shape[1], self.roi.width, 0.7),
+            ('Height', 5, self.data.shape[0], self.roi.height, 0.65),
             ('X Position', 0, self.data.shape[1], self.roi.center[0], 0.6),
             ('Y Position', 0, self.data.shape[0], self.roi.center[1], 0.55)
         ]

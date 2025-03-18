@@ -189,6 +189,14 @@ class LinecutTool():
         noise = np.mean(data[rr, cc])
         sigma = np.std(data[rr, cc])
         return noise, sigma
+    
+    def extract_data(data: np.ndarray, roi: Rect):
+        corners = roi.get_rotated_corners()
+        p1, p2, p3, p4 = corners
+        rr, cc = polygon([p1[0], p2[0], p3[0], p4[0]], [p1[1], p2[1], p3[1], p4[1]])
+        valid_mask = (rr >= 0) & (rr < data.shape[0]) & (cc >= 0) & (cc < data.shape[1])
+        rr, cc = rr[valid_mask], cc[valid_mask]
+        return data[rr, cc]
 
 
 ### Example Usage ###

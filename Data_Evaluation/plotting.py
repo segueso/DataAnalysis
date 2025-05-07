@@ -128,6 +128,16 @@ def saveFigure(path: str, name: str, dir_name: str='plots', timestamp: bool=Fals
             else:
                 plotName = os.path.join(fmtdir, name)
             plt.savefig(plotName + '.' + fmt)
+    elif extension == 'auto':
+        if not os.path.exists(savedir):
+            os.makedirs(savedir)
+        if timestamp:
+            t = datetime.now()
+            tmstp = datetime.strftime(t, '%Y-%m-%d_%H-%M-%S')
+            plotName = os.path.join(savedir, tmstp + '_' + name)
+        else:
+            plotName = os.path.join(savedir, name)
+        plt.savefig(plotName + '.png')
     else:
         fmtdir = os.path.join(savedir, extension)
         if not os.path.exists(fmtdir):

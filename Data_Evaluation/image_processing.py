@@ -1,5 +1,9 @@
 import numpy as np
 import matplotlib.pyplot as plt
+import sys
+
+sys.path.append('..') # look for modules in parent directory
+from linecuts import Rect
 
 class Image:
     # some basic image modifications used for prepping data for FTs in the B <-> J conversions
@@ -107,6 +111,19 @@ class Image:
             padded_image[-i-1, -i-1] = (padded_image[-i-2, -i] + padded_image[-i, -i-2] + padded_image[-i-2, -i-2]) / 3 # top right
         
         return padded_image
+    
+    def mask_image(self, rect: Rect):
+        """ Masks the image with a rectangle """
+        from skimage.draw import polygon
+
+        vertices = rect.get_rotated_corners()
+        rr, cc = polygon(vertices[:, 0], vertices[:, 1])
+        mask = np.zeros((self.x, self.y), dtype=bool)
+        mask[rr, cc] = True
+        masked_image = np.full((self.x, self.y), np.nan)
+        masked_image[mask] = self.img[mask]
+        return masked_image
+    
 
 def pad_image(image, pad_width: int=1):
     """

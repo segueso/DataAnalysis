@@ -59,7 +59,7 @@ class Rect():
         self.width = np.linalg.norm(corners[0] - corners[1])
         self.height = np.linalg.norm(corners[1] - corners[2])
         self.angle = np.degrees(np.arctan2(corners[1, 1] - corners[0, 1], corners[1, 0] - corners[0, 0]))
-        self.center = np.mean(corners, axis=0)
+        self.center = np.mean(corners, axis=0, dtype=int)
         print('Loaded ROI: w=', self.width, ', h=', self.height, ', phi=', self.angle, ', center=', self.center)
 
 
@@ -190,13 +190,21 @@ class LinecutTool():
         sigma = np.std(data[rr, cc])
         return noise, sigma
     
-    def extract_data(data: np.ndarray, roi: Rect):
-        corners = roi.get_rotated_corners()
-        p1, p2, p3, p4 = corners
-        rr, cc = polygon([p1[0], p2[0], p3[0], p4[0]], [p1[1], p2[1], p3[1], p4[1]])
-        valid_mask = (rr >= 0) & (rr < data.shape[0]) & (cc >= 0) & (cc < data.shape[1])
-        rr, cc = rr[valid_mask], cc[valid_mask]
-        return data[rr, cc]
+    def extract_data(self, data: np.ndarray=None, roi: Rect=None):
+        if data is None and roi is None:
+            corners = self.roi.get_rotated_corners()
+            p1, p2, p3, p4 = corners
+            rr, cc = polygon([p1[0], p2[0], p3[0], p4[0]], [p1[1], p2[1], p3[1], p4[1]])
+            valid_mask = (rr >= 0) & (rr < self.data.shape[0]) & (cc >= 0) & (cc < self.data.shape[1])
+            rr, cc = rr[valid_mask], cc[valid_mask]
+            return self.data[rr, cc]
+        else:
+            corners = roi.get_rotated_corners()
+            p1, p2, p3, p4 = corners
+            rr, cc = polygon([p1[0], p2[0], p3[0], p4[0]], [p1[1], p2[1], p3[1], p4[1]])
+            valid_mask = (rr >= 0) & (rr < data.shape[0]) & (cc >= 0) & (cc < data.shape[1])
+            rr, cc = rr[valid_mask], cc[valid_mask]
+            return data[rr, cc]
 
 
 ### Example Usage ###

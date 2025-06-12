@@ -11,16 +11,22 @@ from copy import deepcopy
 sys.path.append('..') # look for modules in parent directory
 from load_exp import Experiment
 
-# Calibration of stages (from calibration grid TGQ1):
+# Calibration of stages (from calibration grid TGQ1). More details in documentation.
 RT = 295 # K
-RT_Z_SCALING = 0.75*0.02/0.032 # um/V
-RT_XY_SCALING = 7.5*3/2.08 # um/V
+# RT_Z_SCALING = 0.75*0.02/0.032 # um/V
+RT_Z_SCALING = 0.02 / 0.043 # um/V
+# RT_XY_SCALING = 7.5*3/2.08 # um/V
+RT_XY_SCALING = 3 / 0.2773 # um/V
 V_RT = 4 # V, max Voltage at RT w/o gain (QS3: 3V)
+V_Z_RT = 6.6 # V, max Voltage at RT for Z stage (range+center) w/o gain (QS3: 6V)
 
 LT = 11.922 # K
-LT_Z_SCALING = 0.08*0.02/0.009 # um/V
-LT_XY_SCALING = 1.2*3/1.25 # um/V
+# LT_Z_SCALING = 0.08*0.02/0.009 # um/V
+LT_Z_SCALING = 0.02 / 0.1125 # um/V
+# LT_XY_SCALING = 1.2*3/1.25 # um/V
+LT_XY_SCALING = 3 / 1.042 # um/V
 V_LT = 10 # V, max Voltage at LT w/o gain (QS3: 7.5V)
+V_Z_LT = 10 # V, max Voltage at LT for Z stage (range+center) w/o gain (QS3: 9V)
 
 #order of arguments: freq, contrast, res, fwhm
 lorentzian = lambda x, I, x0, gamma: 1 - I * (gamma / 2)**2 / ((x - x0)**2 + (gamma / 2)**2)
@@ -122,6 +128,10 @@ class Analysis():
     
     def __voltage_interpolation(self):
         return V_LT + (self.temp - LT) / (RT - LT) * (V_RT - V_LT)
+    
+    def __voltage_z_interpolation(self):
+        """Interpolates the voltage for the Z stage based on the temperature"""
+        return V_Z_LT + (self.temp - LT) / (RT - LT) * (V_Z_RT - V_Z_LT)
 
     def __xy_range_interpolation(self):
         """Based on QS3 method & Patrick's implementation following official attocube documentation (07.2021). 
@@ -137,11 +147,11 @@ class Analysis():
         """Based on QS3 method & Patrick's implementation following official attocube documentation (07.2021). 
         Interpolates based on the voltage limits and their corresponding scan range limits, calibrated manually in the setup.
         """
-        rRT = V_RT * RT_Z_SCALING # calibrated range, based on max. voltage
-        rLT = V_LT * LT_Z_SCALING
-        vT = self.__voltage_interpolation() # max voltage at current temperature
+        rRT = V_Z_RT * RT_Z_SCALING # calibrated range, based on max. voltage
+        rLT = V_Z_LT * LT_Z_SCALING
+        vT = self.__voltage_z_interpolation() # max voltage at current temperature
 
-        return vT * (rLT / V_LT + (self.temp - LT) / (RT - LT) * (rRT / V_RT - rLT / V_LT))
+        return vT * (rLT / V_Z_LT + (self.temp - LT) / (RT - LT) * (rRT / V_Z_RT - rLT / V_Z_LT))
     
     def __outputShape(self, shape: tuple, peaks: int, name='odmr'):
         """generates dict containing numpy.dtype arrays, following the QS3 convention 

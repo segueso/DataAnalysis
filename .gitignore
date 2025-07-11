@@ -3,4 +3,7 @@ Data_Evaluation/JupyterNotebooks/__pycache__
 
 Data_Evaluation/JupyterNotebooks/test_data/
 
+Magnet_Fit/__pycache__
+Magnet_Fit/fieldmaps_img/
+
 *.ipynb

@@ -252,6 +252,10 @@ class Analysis():
     def get_lines(self):
         return (0, self.shape[0], 0, self.shape[1])
     
+    def get_steps(self):
+        """Get (dx, dy) from the experiment in meters"""
+        return self._steps
+    
     ## simple data manipulation
     def extent_interpolation(self):
         """Updates the (metric) extent of the scan, by interpolating over the temperature"""
@@ -295,7 +299,7 @@ class Analysis():
                 else:
                     for key in self.data:
                         self.data[key] = self.data[key][line:, :]
-                    extent[0] = self._steps[0]*(line-1)
+                    extent[0] = self.extent[0] + self._steps[0]*(line-1)
                     shape[0] = self.shape[0]-line
             elif axis == 1:
                 # cropping data along y
@@ -307,7 +311,7 @@ class Analysis():
                 else:
                     for key in self.data:
                         self.data[key] = self.data[key][:, line:]
-                    extent[3] = self._steps[1]*(line-1)
+                    extent[2] = self.extent[2] + self._steps[1]*(line-1)
                     shape[1] = self.shape[1]-line
             self.extent = tuple(extent)
             self.shape = tuple(shape)

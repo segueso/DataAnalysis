@@ -6,4 +6,7 @@ Data_Evaluation/JupyterNotebooks/test_data/
 Magnet_Fit/__pycache__
 Magnet_Fit/fieldmaps_img/
 
+Simulations/__pycache__
+Simulations/JupyterNotebooks/__pycache__
+
 *.ipynb
